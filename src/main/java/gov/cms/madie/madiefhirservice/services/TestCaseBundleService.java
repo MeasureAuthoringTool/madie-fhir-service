@@ -240,7 +240,6 @@ public class TestCaseBundleService {
   }
 
   private List<MeasureReport.MeasureReportGroupComponent> buildMeasureReportGroupComponents(
-      //      TestCase testCase, List<Group> groups) {
       TestCase testCase, List<Group> groups) {
     if (CollectionUtils.isEmpty(testCase.getGroupPopulations())) {
       return List.of();
@@ -434,11 +433,8 @@ public class TestCaseBundleService {
                     getPopulationType(testCasePopulationValue.getName()).toCode(),
                     UriConstants.CodeSystem.POPULATION_SYSTEM_URI,
                     getPopulationType(testCasePopulationValue.getName()).getDisplay()));
-    // Exclude the count attribute when Expected Value is empty
-    if (FhirResourceHelpers.getExpectedValue(testCasePopulationValue.getExpected()) >= 0) {
-      groupPopComponent.setCount(
-          FhirResourceHelpers.getExpectedValue(testCasePopulationValue.getExpected()));
-    }
+    int expectedValue = FhirResourceHelpers.getExpectedValue(testCasePopulationValue.getExpected());
+    groupPopComponent.setCount(Math.max(0, expectedValue));
     return groupPopComponent;
   }
 

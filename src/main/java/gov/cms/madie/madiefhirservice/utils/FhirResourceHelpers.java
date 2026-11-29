@@ -71,12 +71,12 @@ public class FhirResourceHelpers {
   }
 
   /**
-   * @param expectedValue expected value for a population, can be a string or boolean
-   * @return an equivalent integer
+   * @param expectedValue expected value for a population, can be a number, string, or boolean
+   * @return an equivalent integer, or -1 when the value is missing
    */
   public static int getExpectedValue(Object expectedValue) {
     if (expectedValue == null || StringUtils.isBlank(expectedValue.toString())) {
-      return -1; // To be excluded
+      return -1;
     } else if (expectedValue instanceof Boolean) {
       return (Boolean) expectedValue ? 1 : 0;
     } else {
@@ -112,19 +112,14 @@ public class FhirResourceHelpers {
                           UriConstants.CodeSystem.POPULATION_SYSTEM_URI,
                           populationValue.getName().getDisplay()));
 
-                  // Exclude the count attribute when Expected Value is empty
-                  if (getExpectedValue(populationValue.getExpected()) >= 0) {
-                    if (isPatientBased) {
-                      stratifierGroupPopulationComponent.setCount(
-                          valueIndex
-                              ? getExpectedValue(populationValue.getExpected())
-                              : getExpectedInverseValue(
-                                  getExpectedValue(populationValue.getExpected())));
-                    } else {
-                      stratifierGroupPopulationComponent.setCount(
-                          Integer.parseInt(populationValue.getExpected().toString()));
-                    }
-                  }
+                  int expectedValue = getExpectedValue(populationValue.getExpected());
+                  int count =
+                      expectedValue < 0
+                          ? 0
+                          : isPatientBased && !valueIndex
+                              ? getExpectedInverseValue(expectedValue)
+                              : expectedValue;
+                  stratifierGroupPopulationComponent.setCount(count);
 
                   return stratifierGroupPopulationComponent;
                 })

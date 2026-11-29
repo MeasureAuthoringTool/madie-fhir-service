@@ -441,6 +441,47 @@ class TestCaseBundleServiceTest implements ResourceFileUtil {
   }
 
   @Test
+  void exportIncludesCountsForMissingPopulationAndStratifierExpectedValues() {
+    TestCaseGroupPopulation groupPopulation = testCase.getGroupPopulations().get(0);
+    List<TestCasePopulationValue> values = groupPopulation.getPopulationValues();
+    values.get(0).setExpected(null);
+    values.get(1).setExpected(" ");
+    values.get(2).setExpected(-1);
+    values.get(3).setExpected(true);
+    values.get(4).setExpected(false);
+    values.get(5).setExpected("3");
+    groupPopulation.getStratificationValues().get(0).setPopulationValues(values);
+
+    for (String basis : List.of("boolean", "Encounter")) {
+      groupPopulation.setPopulationBasis(basis);
+      Map<String, Bundle> exportMap =
+          testCaseBundleService.getTestCaseExportBundle(
+              madieMeasure, singletonList(testCase), exportDTO);
+      Bundle bundle = exportMap.values().iterator().next();
+      MeasureReport report = (MeasureReport) bundle.getEntry().get(4).getResource();
+      MeasureReport parsed =
+          parser.parseResource(MeasureReport.class, parser.encodeResourceToString(report));
+      var group = parsed.getGroup().get(0);
+
+      int[] expectedCounts = {0, 0, 0, 1, 0, 3};
+      for (int i = 0; i < expectedCounts.length; i++) {
+        assertTrue(group.getPopulation().get(i).hasCount());
+        assertEquals(expectedCounts[i], group.getPopulation().get(i).getCount());
+      }
+
+      var strata = group.getStratifier().get(0).getStratum();
+      assertEquals("boolean".equals(basis) ? 2 : 1, strata.size());
+      for (int s = 0; s < strata.size(); s++) {
+        int[] stratumCounts = s == 0 ? expectedCounts : new int[] {0, 0, 0, 0, 1, 0};
+        for (int i = 0; i < stratumCounts.length; i++) {
+          assertTrue(strata.get(s).getPopulation().get(i).hasCount());
+          assertEquals(stratumCounts[i], strata.get(s).getPopulation().get(i).getCount());
+        }
+      }
+    }
+  }
+
+  @Test
   void zipTestCaseContents() throws IOException {
 
     Map<String, Bundle> testCaseBundleMap = new HashMap<>();
