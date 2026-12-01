@@ -194,7 +194,7 @@
 		<dependency>
 			<groupId>gov.cms.madie</groupId>
 			<artifactId>madie-rest-commons</artifactId>
-			<version>1.1.5-SNAPSHOT</version>
+			<version>1.1.6-SNAPSHOT</version>
 		</dependency>
 		<dependency>
 			<groupId>com.okta.spring</groupId>
@@ -225,7 +225,7 @@
 		<dependency>
 			<groupId>gov.cms.madie.packaging</groupId>
 			<artifactId>packaging-utility</artifactId>
-			<version>0.3.3</version>
+			<version>0.3.4</version>
 			<exclusions>
 				<exclusion>
 					<groupId>gov.cms.madie</groupId>
