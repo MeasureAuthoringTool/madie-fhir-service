@@ -61,6 +61,14 @@ class VSESValidationSupportTest {
 
   @BeforeEach
   void setUp() {
+    FhirContext realR4 = FhirContext.forR4Cached();
+    lenient().when(fhirContext.getVersion()).thenReturn(realR4.getVersion());
+    lenient()
+        .when(fhirContext.getResourceDefinition(any(IBaseResource.class)))
+        .thenAnswer(
+            invocation ->
+                realR4.getResourceDefinition(invocation.getArgument(0, IBaseResource.class)));
+
     when(fhirContext.newRestfulGenericClient(baseUrl)).thenReturn(genericClient);
     doNothing().when(genericClient).registerInterceptor(basicAuthInterceptor);
 
@@ -349,7 +357,6 @@ class VSESValidationSupportTest {
     valueSet.getExpansion().addContains(contains);
 
     when(validationConfig.isValidateDisplay()).thenReturn(false);
-    when(fhirContext.getLocalizer()).thenReturn(localizer);
 
     IValidationSupport.CodeValidationResult result =
         validationSupport.validateCodeInValueSet(
@@ -376,7 +383,6 @@ class VSESValidationSupportTest {
     valueSet.getExpansion().addContains(contains);
 
     when(validationConfig.isValidateDisplay()).thenReturn(false);
-    when(fhirContext.getLocalizer()).thenReturn(localizer);
 
     IValidationSupport.CodeValidationResult result =
         validationSupport.validateCodeInValueSet(
@@ -406,7 +412,6 @@ class VSESValidationSupportTest {
     valueSet.getExpansion().addContains(contains);
 
     when(validationConfig.isValidateDisplay()).thenReturn(false);
-    when(fhirContext.getLocalizer()).thenReturn(localizer);
 
     IValidationSupport.CodeValidationResult result =
         validationSupport.validateCodeInValueSet(
@@ -469,7 +474,6 @@ class VSESValidationSupportTest {
     options.setValidateDisplay(true);
 
     when(validationConfig.isValidateDisplay()).thenReturn(false);
-    when(fhirContext.getLocalizer()).thenReturn(localizer);
 
     IValidationSupport.CodeValidationResult result =
         validationSupport.validateCodeInValueSet(
@@ -498,7 +502,6 @@ class VSESValidationSupportTest {
     options.setInferSystem(true);
 
     when(validationConfig.isValidateDisplay()).thenReturn(false);
-    when(fhirContext.getLocalizer()).thenReturn(localizer);
 
     IValidationSupport.CodeValidationResult result =
         validationSupport.validateCodeInValueSet(
@@ -527,7 +530,6 @@ class VSESValidationSupportTest {
     options.setInferSystem(false);
 
     when(validationConfig.isValidateDisplay()).thenReturn(false);
-    when(fhirContext.getLocalizer()).thenReturn(localizer);
 
     IValidationSupport.CodeValidationResult result =
         validationSupport.validateCodeInValueSet(
@@ -552,7 +554,6 @@ class VSESValidationSupportTest {
     valueSet.getExpansion().addContains(contains);
 
     when(validationConfig.isValidateDisplay()).thenReturn(false);
-    when(fhirContext.getLocalizer()).thenReturn(localizer);
 
     IValidationSupport.CodeValidationResult result =
         validationSupport.validateCodeInValueSet(
@@ -579,7 +580,6 @@ class VSESValidationSupportTest {
     valueSet.getExpansion().addContains(contains);
 
     when(validationConfig.isValidateDisplay()).thenReturn(false);
-    when(fhirContext.getLocalizer()).thenReturn(localizer);
 
     IValidationSupport.CodeValidationResult result =
         validationSupport.validateCodeInValueSet(
@@ -603,7 +603,6 @@ class VSESValidationSupportTest {
     valueSet.getExpansion().addContains(contains);
 
     when(validationConfig.isValidateDisplay()).thenReturn(false);
-    when(fhirContext.getLocalizer()).thenReturn(localizer);
 
     IValidationSupport.CodeValidationResult result =
         validationSupport.validateCodeInValueSet(
@@ -629,7 +628,6 @@ class VSESValidationSupportTest {
     valueSet.getExpansion().addContains(contains);
 
     when(validationConfig.isValidateDisplay()).thenReturn(false);
-    when(fhirContext.getLocalizer()).thenReturn(localizer);
 
     IValidationSupport.CodeValidationResult result =
         validationSupport.validateCodeInValueSet(
@@ -660,7 +658,6 @@ class VSESValidationSupportTest {
     valueSet.getExpansion().addContains(contains2);
 
     when(validationConfig.isValidateDisplay()).thenReturn(false);
-    when(fhirContext.getLocalizer()).thenReturn(localizer);
 
     IValidationSupport.CodeValidationResult result =
         validationSupport.validateCodeInValueSet(
@@ -685,7 +682,6 @@ class VSESValidationSupportTest {
     valueSet.getExpansion().addContains(contains);
 
     when(validationConfig.isValidateDisplay()).thenReturn(false);
-    when(fhirContext.getLocalizer()).thenReturn(localizer);
 
     IValidationSupport.CodeValidationResult result =
         validationSupport.validateCodeInValueSet(
