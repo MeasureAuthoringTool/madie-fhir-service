@@ -160,6 +160,12 @@ public final class UriConstants {
   }
 
   public static final class MadieMeasureReport {
+    public static final String GROUP_LINK_ID_URI =
+        "http://hl7.org/fhir/5.0/StructureDefinition/extension-MeasureReport.group.linkId";
+    public static final String POPULATION_LINK_ID_URI =
+        "http://hl7.org/fhir/5.0/StructureDefinition/extension-MeasureReport.group.population.linkId";
+    public static final String STRATIFIER_LINK_ID_URI =
+        "http://hl7.org/fhir/5.0/StructureDefinition/extension-MeasureReport.group.stratifier.linkId";
     public static final String COMPOSITE_NUMERATOR_SCORE =
         "http://hl7.org/fhir/StructureDefinition/measurereport-countQuantity";
   }

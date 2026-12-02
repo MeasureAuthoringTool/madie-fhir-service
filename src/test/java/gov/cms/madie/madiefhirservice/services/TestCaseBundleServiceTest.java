@@ -1,5 +1,8 @@
 package gov.cms.madie.madiefhirservice.services;
 
+import static gov.cms.madie.madiefhirservice.constants.UriConstants.MadieMeasureReport.GROUP_LINK_ID_URI;
+import static gov.cms.madie.madiefhirservice.constants.UriConstants.MadieMeasureReport.POPULATION_LINK_ID_URI;
+import static gov.cms.madie.madiefhirservice.constants.UriConstants.MadieMeasureReport.STRATIFIER_LINK_ID_URI;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
 import static org.hamcrest.CoreMatchers.equalTo;
@@ -23,6 +26,7 @@ import gov.cms.madie.models.dto.ExportDTO;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.time.DateFormatUtils;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.Element;
 import org.hl7.fhir.r4.model.MeasureReport;
 import org.hl7.fhir.r4.model.Parameters;
 import org.hl7.fhir.r4.model.Quantity;
@@ -51,6 +55,7 @@ import gov.cms.madie.madiefhirservice.utils.ResourceFileUtil;
 import gov.cms.madie.models.common.BundleType;
 import gov.cms.madie.models.measure.Group;
 import gov.cms.madie.models.measure.Measure;
+import gov.cms.madie.models.measure.MeasureObservation;
 import gov.cms.madie.models.measure.PopulationType;
 import gov.cms.madie.models.measure.Stratification;
 import gov.cms.madie.models.measure.TestCase;
@@ -253,6 +258,10 @@ class TestCaseBundleServiceTest implements ResourceFileUtil {
         .ifPresent(e -> assertEquals(0, e.getCount()));
     assertEquals(1, measureReport.getGroup().size());
     assertEquals("Group_1", measureReport.getGroup().get(0).getId());
+    var reportGroup = measureReport.getGroupFirstRep();
+    var expectedGroup = testCase.getGroupPopulations().get(0);
+    assertEquals(
+        madieMeasure.getGroups().get(0).getId(), getLinkId(reportGroup, GROUP_LINK_ID_URI));
     assertEquals(6, measureReport.getGroup().get(0).getPopulation().size());
     assertEquals(
         "InitialPopulation_1_1", measureReport.getGroup().get(0).getPopulation().get(0).getId());
@@ -269,6 +278,16 @@ class TestCaseBundleServiceTest implements ResourceFileUtil {
         "Stratification_1_1", measureReport.getGroup().get(0).getStratifier().get(0).getId());
     assertEquals(
         "Stratification_1_2", measureReport.getGroup().get(0).getStratifier().get(1).getId());
+    for (int populationIndex = 0; populationIndex < 6; populationIndex++) {
+      assertEquals(
+          expectedGroup.getPopulationValues().get(populationIndex).getId(),
+          getLinkId(reportGroup.getPopulation().get(populationIndex), POPULATION_LINK_ID_URI));
+    }
+    for (int stratifierIndex = 0; stratifierIndex < 2; stratifierIndex++) {
+      assertEquals(
+          expectedGroup.getStratificationValues().get(stratifierIndex).getId(),
+          getLinkId(reportGroup.getStratifier().get(stratifierIndex), STRATIFIER_LINK_ID_URI));
+    }
 
     // evaluated resources
     assertEquals(4, measureReport.getEvaluatedResource().size());
@@ -287,6 +306,75 @@ class TestCaseBundleServiceTest implements ResourceFileUtil {
     bundleEntry = bundle.getEntry().get(4);
     assertNull(bundleEntry.getRequest().getMethod());
     assertNull(bundleEntry.getRequest().getUrl());
+  }
+
+  @Test
+  void observationLinkIdsReferenceMeasureObservationsRatherThanGeneratedTestCaseRowIds() {
+    Group group = madieMeasure.getGroups().get(0);
+    String criteriaReference = group.getPopulations().get(0).getId();
+    group.setMeasureObservations(
+        List.of(
+            MeasureObservation.builder()
+                .id("observation-link")
+                .displayId("MeasureObservation_1")
+                .criteriaReference(criteriaReference)
+                .build()));
+    testCase
+        .getGroupPopulations()
+        .get(0)
+        .setPopulationValues(
+            List.of("generated-row-1", "generated-row-2").stream()
+                .map(
+                    rowId ->
+                        TestCasePopulationValue.builder()
+                            .id(rowId)
+                            .name(PopulationType.MEASURE_POPULATION_OBSERVATION)
+                            .criteriaReference(criteriaReference)
+                            .expected(1)
+                            .build())
+                .toList());
+
+    for (String populationBasis : List.of("boolean", "Encounter")) {
+      group.setPopulationBasis(populationBasis);
+      var exports =
+          testCaseBundleService.getTestCaseExportBundle(madieMeasure, List.of(testCase), exportDTO);
+      MeasureReport report =
+          (MeasureReport) exports.values().iterator().next().getEntry().get(4).getResource();
+      assertEquals(2, report.getGroupFirstRep().getPopulation().size());
+      for (var population : report.getGroupFirstRep().getPopulation()) {
+        assertEquals("observation-link", getLinkId(population, POPULATION_LINK_ID_URI));
+      }
+    }
+  }
+
+  @Test
+  void compositePopulationLinkIdsReferenceMeasurePopulations() {
+    Group group = madieMeasure.getGroups().get(0);
+    testCase.getGroupPopulations().get(0).setPopulationValues(null);
+    testCase
+        .getGroupPopulations()
+        .get(0)
+        .setCompositeScoreValues(
+            CompositeScoreExpectedValue.builder()
+                .compositeScore(Score.builder().expected(50).build())
+                .denominatorScore(Score.builder().expected(2).build())
+                .numeratorScore(Score.builder().expected(1).build())
+                .build());
+
+    var exports =
+        testCaseBundleService.getTestCaseExportBundle(madieMeasure, List.of(testCase), exportDTO);
+    MeasureReport report =
+        (MeasureReport) exports.values().iterator().next().getEntry().get(4).getResource();
+
+    assertEquals(
+        List.of(group.getPopulations().get(2).getId(), group.getPopulations().get(4).getId()),
+        report.getGroupFirstRep().getPopulation().stream()
+            .map(population -> getLinkId(population, POPULATION_LINK_ID_URI))
+            .toList());
+  }
+
+  private String getLinkId(Element element, String url) {
+    return element.getExtensionByUrl(url).getValue().primitiveValue();
   }
 
   @Test
