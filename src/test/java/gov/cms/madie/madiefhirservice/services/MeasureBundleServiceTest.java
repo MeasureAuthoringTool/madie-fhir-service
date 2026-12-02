@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -29,6 +30,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.CoreMatchers.is;
@@ -38,6 +40,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -84,7 +87,7 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
         .thenReturn(measure);
 
     when(libraryTranslatorService.convertToFhirLibrary(
-            any(CqlLibraryDto.class), any(), anyString(), anyString()))
+            any(CqlLibraryDto.class), anyString(), anyString()))
         .thenReturn(library);
     doAnswer(
             invocation -> {
@@ -118,6 +121,17 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
 
     assertThat(bundle.getEntry().size(), is(3));
     assertThat(bundle.getType(), is(equalTo(Bundle.BundleType.TRANSACTION)));
+
+    // effective data requirements stay filtered to the measure's populations, SDEs, stratifiers
+    ArgumentCaptor<CqlLibraryDetails> effectiveDrDetails =
+        ArgumentCaptor.forClass(CqlLibraryDetails.class);
+    verify(elmTranslatorClient)
+        .getEffectiveDataRequirements(
+            effectiveDrDetails.capture(),
+            eq(true),
+            eq("token"),
+            eq(CqlCompilerException.ErrorSeverity.Error));
+    assertThat(effectiveDrDetails.getValue().getExpressions(), is(Set.of("ipp", "denom", "num")));
 
     org.hl7.fhir.r4.model.Measure measureResource =
         (org.hl7.fhir.r4.model.Measure) bundle.getEntry().get(0).getResource();
@@ -251,7 +265,7 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
         .thenReturn(measure);
 
     when(libraryTranslatorService.convertToFhirLibrary(
-            any(CqlLibraryDto.class), any(), anyString(), anyString()))
+            any(CqlLibraryDto.class), anyString(), anyString()))
         .thenReturn(library);
 
     doThrow(new CqlLibraryNotFoundException("FHIRHelpers", "4.0.001"))
@@ -284,7 +298,7 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
         .thenReturn(measure);
 
     when(libraryTranslatorService.convertToFhirLibrary(
-            any(CqlLibraryDto.class), any(), anyString(), anyString()))
+            any(CqlLibraryDto.class), anyString(), anyString()))
         .thenReturn(library);
 
     doAnswer(
@@ -362,7 +376,7 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
         .thenReturn(measure);
 
     when(libraryTranslatorService.convertToFhirLibrary(
-            any(CqlLibraryDto.class), any(), anyString(), anyString()))
+            any(CqlLibraryDto.class), anyString(), anyString()))
         .thenReturn(library);
 
     when(elmTranslatorClient.getEffectiveDataRequirements(
@@ -459,7 +473,7 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
         .thenReturn(measure);
 
     when(libraryTranslatorService.convertToFhirLibrary(
-            any(CqlLibraryDto.class), any(), anyString(), anyString()))
+            any(CqlLibraryDto.class), anyString(), anyString()))
         .thenReturn(library);
 
     when(elmTranslatorClient.getEffectiveDataRequirements(
@@ -495,7 +509,7 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
         .thenReturn(measure);
 
     when(libraryTranslatorService.convertToFhirLibrary(
-            any(CqlLibraryDto.class), any(), anyString(), anyString()))
+            any(CqlLibraryDto.class), anyString(), anyString()))
         .thenReturn(library);
 
     when(elmTranslatorClient.getEffectiveDataRequirements(
@@ -531,7 +545,7 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
         .thenReturn(measure);
 
     when(libraryTranslatorService.convertToFhirLibrary(
-            any(CqlLibraryDto.class), any(), anyString(), anyString()))
+            any(CqlLibraryDto.class), anyString(), anyString()))
         .thenReturn(library);
 
     when(elmTranslatorClient.getEffectiveDataRequirements(
@@ -566,7 +580,7 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
         .thenReturn(measure);
 
     when(libraryTranslatorService.convertToFhirLibrary(
-            any(CqlLibraryDto.class), any(), anyString(), anyString()))
+            any(CqlLibraryDto.class), anyString(), anyString()))
         .thenReturn(library);
 
     when(elmTranslatorClient.getEffectiveDataRequirements(
@@ -602,7 +616,7 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
         .thenReturn(measure);
 
     when(libraryTranslatorService.convertToFhirLibrary(
-            any(CqlLibraryDto.class), any(), anyString(), anyString()))
+            any(CqlLibraryDto.class), anyString(), anyString()))
         .thenReturn(library);
 
     when(elmTranslatorClient.getEffectiveDataRequirements(
@@ -635,7 +649,7 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
         .thenReturn(measure);
 
     when(libraryTranslatorService.convertToFhirLibrary(
-            any(CqlLibraryDto.class), any(), anyString(), anyString()))
+            any(CqlLibraryDto.class), anyString(), anyString()))
         .thenReturn(library);
 
     when(elmTranslatorClient.getEffectiveDataRequirements(
@@ -679,17 +693,12 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
   @Test
   public void testGetMeasureLibraryResourceForMadieMeasure() {
     when(libraryTranslatorService.convertToFhirLibrary(
-            any(CqlLibraryDto.class), any(), anyString(), anyString()))
+            any(CqlLibraryDto.class), anyString(), anyString()))
         .thenReturn(library);
 
     Library result =
         measureBundleService.getMeasureLibraryResourceForMadieMeasure(
-            madieMeasure.getGroups().get(0).getPopulations().stream()
-                .map(Population::getDefinition)
-                .collect(java.util.stream.Collectors.toSet()),
-            madieMeasure,
-            BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT,
-            "token");
+            madieMeasure, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, "token");
 
     assertThat(result, is(notNullValue()));
   }
