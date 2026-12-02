@@ -36,7 +36,7 @@ public class LibraryService {
   public Library cqlLibraryToFhirLibrary(
       CqlLibraryDto cqlLibrary, final String bundleType, String accessToken) {
     Library library =
-        libraryTranslatorService.convertToFhirLibrary(cqlLibrary, null, bundleType, accessToken);
+        libraryTranslatorService.convertToFhirLibrary(cqlLibrary, bundleType, accessToken);
     if (BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT.equals(bundleType)) {
       library.setText(createLibraryNarrativeText(library));
     }

@@ -47,12 +47,12 @@ public class LibraryTranslatorService {
   }
 
   public Library convertToFhirLibrary(
-      CqlLibraryDto cqlLibraryDto, Set<String> expressions, String bundleType, String accessToken) {
+      CqlLibraryDto cqlLibraryDto, String bundleType, String accessToken) {
     Library library;
     if (cqlLibraryDto.isExternal() && StringUtils.isNotBlank(cqlLibraryDto.getFhirResource())) {
       library = externalLibraryResourceMapper.toFhirLibrary(cqlLibraryDto);
     } else {
-      library = convertToFhirLibrary(LibrarySource.from(cqlLibraryDto), expressions, accessToken);
+      library = convertToFhirLibrary(LibrarySource.from(cqlLibraryDto), accessToken);
     }
     // Add the CQL Options extension and parameters to the library if this is an export bundle.
     if (BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT.equals(bundleType)) {
@@ -68,8 +68,7 @@ public class LibraryTranslatorService {
     return library;
   }
 
-  private Library convertToFhirLibrary(
-      LibrarySource cqlLibrary, Set<String> expressions, String accessToken) {
+  private Library convertToFhirLibrary(LibrarySource cqlLibrary, String accessToken) {
     var visitor = libCqlVisitorFactory.visit(cqlLibrary.cql());
     Library library = new Library();
     library.setId(cqlLibrary.name());
@@ -97,12 +96,13 @@ public class LibraryTranslatorService {
     identifier.setValue(cqlLibrary.id());
     library.setIdentifier(List.of(identifier));
     // Use the DataRequirementsProcessor to construct data requirements and related artifacts.
+    // Logic libraries are not filtered by usage: with no expressions the DataRequirementsProcessor
+    // covers the whole library, so relatedArtifact lists every declared value set and code system.
     Library libraryModuleDefinition =
         retrieveLibraryModuleDefinition(
             CqlLibraryDetails.builder()
                 .libraryName(cqlLibrary.name())
                 .cql(cqlLibrary.cql())
-                .expressions(expressions)
                 .build(),
             accessToken);
     library.setRelatedArtifact(libraryModuleDefinition.getRelatedArtifact());

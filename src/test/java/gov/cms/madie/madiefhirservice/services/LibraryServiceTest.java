@@ -97,7 +97,7 @@ class LibraryServiceTest implements LibraryHelper, ResourceFileUtil {
             any(CqlCompilerException.ErrorSeverity.class)))
         .thenReturn(cqlLibrary);
     when(libraryTranslatorService.convertToFhirLibrary(
-            any(CqlLibraryDto.class), any(), anyString(), anyString()))
+            any(CqlLibraryDto.class), anyString(), anyString()))
         .thenReturn(library);
 
     // when - call method under test
@@ -152,7 +152,7 @@ class LibraryServiceTest implements LibraryHelper, ResourceFileUtil {
     // then - perform assertions
     assertThat(includedLibraryMap.size(), is(equalTo(0)));
     verify(libraryTranslatorService, never())
-        .convertToFhirLibrary(any(CqlLibraryDto.class), any(), anyString(), anyString());
+        .convertToFhirLibrary(any(CqlLibraryDto.class), anyString(), anyString());
   }
 
   @Test
@@ -205,10 +205,10 @@ class LibraryServiceTest implements LibraryHelper, ResourceFileUtil {
             CqlCompilerException.ErrorSeverity.Info))
         .thenReturn(fhirHelpers);
     when(libraryTranslatorService.convertToFhirLibrary(
-            fhirCommon, null, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, "TOKEN"))
+            fhirCommon, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, "TOKEN"))
         .thenReturn(fhirCommonLibrary);
     when(libraryTranslatorService.convertToFhirLibrary(
-            fhirHelpers, null, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, "TOKEN"))
+            fhirHelpers, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, "TOKEN"))
         .thenReturn(fhirHelpersLibrary);
 
     // when - call method under test

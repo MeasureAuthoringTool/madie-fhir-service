@@ -14,6 +14,7 @@ import org.cqframework.cql.cql2elm.CqlCompilerException;
 import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Library;
 import org.hl7.fhir.r4.model.Identifier.IdentifierUse;
+import org.hl7.fhir.r4.model.RelatedArtifact;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +25,7 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
 import static org.mockito.ArgumentMatchers.*;
@@ -31,6 +33,7 @@ import static org.mockito.Mockito.*;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -86,7 +89,7 @@ public class LibraryTranslatorServiceTest implements ResourceFileUtil, LibraryHe
 
     Library library =
         libraryTranslatorService.convertToFhirLibrary(
-            cqlLibraryDto, null, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT_PUBLISH, TOKEN);
+            cqlLibraryDto, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT_PUBLISH, TOKEN);
     assertEquals(library.getName(), cqlLibraryDto.getCqlLibraryName());
     assertEquals(library.getVersion(), cqlLibraryDto.getVersion());
     assertThat(library.getTitle(), is(equalTo(cqlLibraryDto.getCqlLibraryName())));
@@ -147,7 +150,7 @@ public class LibraryTranslatorServiceTest implements ResourceFileUtil, LibraryHe
 
     Library library =
         libraryTranslatorService.convertToFhirLibrary(
-            cqlLibraryDto, null, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, TOKEN);
+            cqlLibraryDto, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, TOKEN);
     assertThat(library.getName(), is(equalTo(cqlLibraryDto.getCqlLibraryName())));
     assertThat(library.getContent(), is(notNullValue()));
     assertThat(library.getContent().size(), is(equalTo(3)));
@@ -217,7 +220,7 @@ public class LibraryTranslatorServiceTest implements ResourceFileUtil, LibraryHe
     // when - call method under test
     Library library =
         libraryTranslatorService.convertToFhirLibrary(
-            externalLibrary, null, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, TOKEN);
+            externalLibrary, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, TOKEN);
 
     // then - perform assertions
     assertThat(library.getIdElement().getIdPart(), is(equalTo("source-library-id")));
@@ -283,7 +286,7 @@ public class LibraryTranslatorServiceTest implements ResourceFileUtil, LibraryHe
 
     Library library =
         libraryTranslatorService.convertToFhirLibrary(
-            externalLibrary, null, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, TOKEN);
+            externalLibrary, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, TOKEN);
 
     long cqlOptionExtensions =
         library.getExtension().stream()
@@ -317,7 +320,7 @@ public class LibraryTranslatorServiceTest implements ResourceFileUtil, LibraryHe
     // when - call method under test
     Library library =
         libraryTranslatorService.convertToFhirLibrary(
-            externalLibrary, null, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, TOKEN);
+            externalLibrary, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, TOKEN);
 
     // then - perform assertions
     assertThat(library.getIdElement().getIdPart(), is(equalTo("source-library-id")));
@@ -345,8 +348,7 @@ public class LibraryTranslatorServiceTest implements ResourceFileUtil, LibraryHe
     DataFormatException exception =
         assertThrows(
             DataFormatException.class,
-            () ->
-                libraryTranslatorService.convertToFhirLibrary(malformedLibrary, null, null, TOKEN));
+            () -> libraryTranslatorService.convertToFhirLibrary(malformedLibrary, null, TOKEN));
 
     // then - perform assertions
     assertThat(exception.getMessage(), containsString("MalformedLibrary"));
@@ -366,8 +368,7 @@ public class LibraryTranslatorServiceTest implements ResourceFileUtil, LibraryHe
     DataFormatException exception =
         assertThrows(
             DataFormatException.class,
-            () ->
-                libraryTranslatorService.convertToFhirLibrary(externalLibrary, null, null, TOKEN));
+            () -> libraryTranslatorService.convertToFhirLibrary(externalLibrary, null, TOKEN));
 
     // then - perform assertions
     assertThat(exception.getMessage(), containsString("ObservationResource"));
@@ -395,8 +396,7 @@ public class LibraryTranslatorServiceTest implements ResourceFileUtil, LibraryHe
         .thenReturn(r5Library);
 
     // when - call method under test
-    Library library =
-        libraryTranslatorService.convertToFhirLibrary(externalLibrary, null, null, TOKEN);
+    Library library = libraryTranslatorService.convertToFhirLibrary(externalLibrary, null, TOKEN);
 
     // then - perform assertions
     assertThat(library.getId(), is(equalTo("ExternalLibrary")));
@@ -437,7 +437,7 @@ public class LibraryTranslatorServiceTest implements ResourceFileUtil, LibraryHe
 
     Library library =
         libraryTranslatorService.convertToFhirLibrary(
-            cqlLibDto, null, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, TOKEN);
+            cqlLibDto, BundleUtil.MEASURE_BUNDLE_TYPE_EXPORT, TOKEN);
     assertThat(library.getName(), is(equalTo(cqlLibDto.getCqlLibraryName())));
     assertThat(library.getContent(), is(notNullValue()));
     assertThat(library.getContent().size(), is(equalTo(3)));
@@ -452,5 +452,52 @@ public class LibraryTranslatorServiceTest implements ResourceFileUtil, LibraryHe
     assertThat(library.getMeta().hasProfile(UriConstants.Library.CQL_LIBRARY_URI), is(true));
     assertThat(library.getMeta().hasProfile(UriConstants.Library.ELM_JSON_LIBRARY_URI), is(true));
     assertThat(library.getMeta().hasProfile(UriConstants.Library.ELM_XML_LIBRARY_URI), is(true));
+  }
+
+  @Test
+  public void convertToFhirLibraryDoesNotFilterRelatedArtifactsByUsage() {
+    var visitor = new LibraryCqlVisitorFactory().visit(exm1234Cql);
+    when(libCqlVisitorFactory.visit(anyString())).thenReturn(visitor);
+    org.hl7.fhir.r5.model.Library moduleDefinition = new org.hl7.fhir.r5.model.Library();
+    addDependsOn(
+        moduleDefinition, "http://cts.nlm.nih.gov/fhir/ValueSet/2.16.840.1.113883.3.666.5.307");
+    // declared in the CQL but not used by any definition or function
+    addDependsOn(
+        moduleDefinition, "http://cts.nlm.nih.gov/fhir/ValueSet/2.16.840.1.113762.1.4.1272.24");
+    addDependsOn(moduleDefinition, "http://snomed.info/sct");
+    when(elmTranslatorClient.getModuleDefinitionLibrary(
+            any(CqlLibraryDetails.class),
+            anyBoolean(),
+            anyString(),
+            eq(CqlCompilerException.ErrorSeverity.Info)))
+        .thenReturn(moduleDefinition);
+
+    Library library =
+        libraryTranslatorService.convertToFhirLibrary(
+            cqlLibraryDto, BundleUtil.MEASURE_BUNDLE_TYPE_CALCULATION, TOKEN);
+
+    // no expressions: the DataRequirementsProcessor covers the whole library, not just used parts
+    ArgumentCaptor<CqlLibraryDetails> details = ArgumentCaptor.forClass(CqlLibraryDetails.class);
+    verify(elmTranslatorClient)
+        .getModuleDefinitionLibrary(
+            details.capture(), eq(false), eq(TOKEN), eq(CqlCompilerException.ErrorSeverity.Info));
+    assertNull(details.getValue().getExpressions());
+    assertThat(details.getValue().getLibraryName(), is(equalTo("EXM124v7QICore4")));
+    assertThat(details.getValue().getCql(), is(equalTo(exm1234Cql)));
+    assertThat(
+        library.getRelatedArtifact().stream().map(RelatedArtifact::getResource).toList(),
+        is(
+            equalTo(
+                List.of(
+                    "http://cts.nlm.nih.gov/fhir/ValueSet/2.16.840.1.113883.3.666.5.307",
+                    "http://cts.nlm.nih.gov/fhir/ValueSet/2.16.840.1.113762.1.4.1272.24",
+                    "http://snomed.info/sct"))));
+  }
+
+  private void addDependsOn(org.hl7.fhir.r5.model.Library moduleDefinition, String resource) {
+    moduleDefinition
+        .addRelatedArtifact()
+        .setType(org.hl7.fhir.r5.model.RelatedArtifact.RelatedArtifactType.DEPENDSON)
+        .setResource(resource);
   }
 }
