@@ -18,7 +18,7 @@ import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.CoreMatchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class FhirResourceHelpersTest {
 
@@ -274,11 +274,13 @@ public class FhirResourceHelpersTest {
     assertEquals(
         "initial-population",
         stratifierGroupPopulationComponents.get(0).getCode().getCoding().get(0).getCode());
-    assertNull(stratifierGroupPopulationComponents.get(0).getCountElement().getValue());
+    assertTrue(stratifierGroupPopulationComponents.get(0).hasCount());
+    assertEquals(0, stratifierGroupPopulationComponents.get(0).getCount());
     assertEquals(
         "denominator",
         stratifierGroupPopulationComponents.get(1).getCode().getCoding().get(0).getCode());
-    assertNull(stratifierGroupPopulationComponents.get(1).getCountElement().getValue());
+    assertTrue(stratifierGroupPopulationComponents.get(1).hasCount());
+    assertEquals(0, stratifierGroupPopulationComponents.get(1).getCount());
     assertEquals(
         "numerator",
         stratifierGroupPopulationComponents.get(2).getCode().getCoding().get(0).getCode());
@@ -287,6 +289,41 @@ public class FhirResourceHelpersTest {
     assertEquals("InitialPopulation_1", stratifierGroupPopulationComponents.get(0).getId());
     assertEquals("Denominator_1", stratifierGroupPopulationComponents.get(1).getId());
     assertEquals("Numerator_1", stratifierGroupPopulationComponents.get(2).getId());
+  }
+
+  @Test
+  void testBuildPatientBasedStratumPopulationWithMissingExpectedValues() {
+    TestCaseStratificationValue stratification =
+        TestCaseStratificationValue.builder()
+            .populationValues(
+                List.of(
+                    TestCasePopulationValue.builder()
+                        .id("group1_ip_id")
+                        .name(PopulationType.INITIAL_POPULATION)
+                        .expected(null)
+                        .build(),
+                    TestCasePopulationValue.builder()
+                        .id("group1_denom_id")
+                        .name(PopulationType.DENOMINATOR)
+                        .expected(" ")
+                        .build(),
+                    TestCasePopulationValue.builder()
+                        .id("group1_numer_id")
+                        .name(PopulationType.NUMERATOR)
+                        .expected(-1)
+                        .build()))
+            .build();
+
+    for (boolean valueIndex : List.of(true, false)) {
+      var populations =
+          FhirResourceHelpers.buildStratumPopulation(stratification, valueIndex, true, ratioGroup);
+      assertEquals(3, populations.size());
+      populations.forEach(
+          population -> {
+            assertTrue(population.hasCount());
+            assertEquals(0, population.getCount());
+          });
+    }
   }
 
   @Test
