@@ -71,7 +71,7 @@ public class MeasureBundleService {
       // Bundle entries for all the library resources of a MADiE Measure
       List<Bundle.BundleEntryComponent> libraryEntryComponents =
           createBundleComponentsForLibrariesOfMadieMeasure(
-              expressions, madieMeasure, bundleType, errorSeverity, accessToken);
+              madieMeasure, bundleType, errorSeverity, accessToken);
       libraryEntryComponents.forEach(bundle::addEntry);
       log.info("Included library components created successfully {}", madieMeasure.getId());
 
@@ -113,14 +113,12 @@ public class MeasureBundleService {
    * @return list of Library BundleEntryComponents
    */
   public List<Bundle.BundleEntryComponent> createBundleComponentsForLibrariesOfMadieMeasure(
-      Set<String> expressions,
       Measure madieMeasure,
       final String bundleType,
       CqlCompilerException.ErrorSeverity errorSeverity,
       final String accessToken) {
     Library library =
-        getMeasureLibraryResourceForMadieMeasure(
-            expressions, madieMeasure, bundleType, accessToken);
+        getMeasureLibraryResourceForMadieMeasure(madieMeasure, bundleType, accessToken);
     if (madieMeasure.getMeasureMetaData().getSteward() != null) {
       library.setPublisher(madieMeasure.getMeasureMetaData().getSteward().getName());
     }
@@ -139,19 +137,20 @@ public class MeasureBundleService {
   }
 
   /**
-   * Creates a Library resource for main library of MADiE Measure
+   * Creates the logic Library resource for the main library of a MADiE Measure. Like included
+   * libraries, it is not filtered by usage, so its relatedArtifact lists every declared value set
+   * and code system. Only the effective data requirements contained in the Measure are filtered.
    *
-   * @param expressions - measure populations, SDEs, Stratification
    * @param madieMeasure -> instance of MADiE measure
+   * @param bundleType -> type of bundle being built
    * @param accessToken -> okta token
    * @return library- r4 library
    */
   public Library getMeasureLibraryResourceForMadieMeasure(
-      Set<String> expressions, Measure madieMeasure, String bundleType, String accessToken) {
+      Measure madieMeasure, String bundleType, String accessToken) {
     log.info("Preparing Measure library resource for measure: {}", madieMeasure.getId());
     CqlLibraryDto cqlLibraryDto = createCqlLibraryDtoForMadieMeasure(madieMeasure);
-    return libraryTranslatorService.convertToFhirLibrary(
-        cqlLibraryDto, expressions, bundleType, accessToken);
+    return libraryTranslatorService.convertToFhirLibrary(cqlLibraryDto, bundleType, accessToken);
   }
 
   /**
