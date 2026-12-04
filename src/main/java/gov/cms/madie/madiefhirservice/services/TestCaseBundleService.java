@@ -255,10 +255,28 @@ public class TestCaseBundleService {
               var measureReportGroupComponent = new MeasureReport.MeasureReportGroupComponent();
               Group matchingGroup = getGroup(groups, population.getGroupId());
               measureReportGroupComponent.setId(matchingGroup.getDisplayId());
+              measureReportGroupComponent.addExtension(
+                  UriConstants.MadieMeasureReport.GROUP_LINK_ID_URI,
+                  new StringType(matchingGroup.getId()));
 
               if (isCompositePopulation(population)) {
-                return buildCompositeMeasureReportGroupComponent(
-                    measureReportGroupComponent, population);
+                var compositeGroup =
+                    buildCompositeMeasureReportGroupComponent(
+                        measureReportGroupComponent, population);
+                var measurePopulations =
+                    Optional.ofNullable(matchingGroup.getPopulations()).orElseGet(List::of);
+                for (var reportPopulation : compositeGroup.getPopulation()) {
+                  String code = reportPopulation.getCode().getCodingFirstRep().getCode();
+                  for (var measurePopulation : measurePopulations) {
+                    if (code.equals(measurePopulation.getName().toCode())) {
+                      reportPopulation.addExtension(
+                          UriConstants.MadieMeasureReport.POPULATION_LINK_ID_URI,
+                          new StringType(measurePopulation.getId()));
+                      break;
+                    }
+                  }
+                }
+                return compositeGroup;
               }
 
               // adding populations
@@ -273,6 +291,13 @@ public class TestCaseBundleService {
                                   getDisplayId(
                                       observationCounts, matchingGroup, testCasePopulationValue);
                               groupComponent.setId(groupPopulationDisplayId);
+                              String populationLinkId =
+                                  getPopulationLinkId(matchingGroup, testCasePopulationValue);
+                              if (StringUtils.isNotBlank(populationLinkId)) {
+                                groupComponent.addExtension(
+                                    UriConstants.MadieMeasureReport.POPULATION_LINK_ID_URI,
+                                    new StringType(populationLinkId));
+                              }
                               return groupComponent;
                             })
                         .collect(Collectors.toList());
@@ -424,6 +449,20 @@ public class TestCaseBundleService {
     return groupPopulationDisplayId;
   }
 
+  private String getPopulationLinkId(Group group, TestCasePopulationValue populationValue) {
+    if (!FhirResourceHelpers.isTestCaseObservation(populationValue.getName())) {
+      return populationValue.getId();
+    }
+    return Optional.ofNullable(group.getMeasureObservations()).orElseGet(List::of).stream()
+        .filter(
+            observation ->
+                StringUtils.equals(
+                    observation.getCriteriaReference(), populationValue.getCriteriaReference()))
+        .map(MeasureObservation::getId)
+        .findFirst()
+        .orElse(null);
+  }
+
   private MeasureReport.MeasureReportGroupPopulationComponent
       getMeasureReportGroupPopulationComponent(TestCasePopulationValue testCasePopulationValue) {
     var groupPopComponent =
@@ -470,6 +509,9 @@ public class TestCaseBundleService {
                               group));
               stratifierComponent.setId(
                   getGroupStratificationDisplayId(group, testCaseStratificationValue.getId()));
+              stratifierComponent.addExtension(
+                  UriConstants.MadieMeasureReport.STRATIFIER_LINK_ID_URI,
+                  new StringType(testCaseStratificationValue.getId()));
               return stratifierComponent;
             })
         .collect(Collectors.toList());
