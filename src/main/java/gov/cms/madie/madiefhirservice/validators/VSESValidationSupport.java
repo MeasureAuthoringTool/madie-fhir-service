@@ -33,6 +33,8 @@ import java.util.List;
 @Slf4j
 public class VSESValidationSupport extends RemoteTerminologyServiceValidationSupport {
 
+  private static final String VSAC_URL_PREFIX = "http://cts.nlm.nih.gov/fhir/";
+
   private final IGenericClient client;
   private ValidationConfig validationConfig;
 
@@ -60,6 +62,11 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
 
   @Override
   public IBaseResource fetchValueSet(String theValueSetUrl) {
+    // only fetch IG value sets that are not in VSAC
+    if (theValueSetUrl != null && theValueSetUrl.startsWith(VSAC_URL_PREFIX)) {
+      return null;
+    }
+
     Class<? extends IBaseBundle> bundleType =
         this.myCtx.getResourceDefinition("Bundle").getImplementingClass(IBaseBundle.class);
     String[] valueSetParams = theValueSetUrl.split("\\|");
@@ -71,15 +78,19 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
     if (valueSetParams != null && valueSetParams.length > 1) {
       valueSetQuery.where(ValueSet.VERSION.exactly().code(valueSetParams[1]));
     }
-    IBaseBundle results = valueSetQuery.returnBundle(bundleType).execute();
-    if (results == null) {
+    try {
+      IBaseBundle results = valueSetQuery.returnBundle(bundleType).execute();
+      if (results == null) {
+        return null;
+      }
+      List<IBaseResource> resultsList = BundleUtil.toListOfResources(this.myCtx, results);
+      return !resultsList.isEmpty() ? resultsList.get(0) : null;
+    } catch (Exception e) {
+      log.error("Failed to fetch ValueSet from VSES", e);
       return null;
     }
-    List<IBaseResource> resultsList = BundleUtil.toListOfResources(this.myCtx, results);
-    return !resultsList.isEmpty() ? resultsList.get(0) : null;
   }
 
-  // Override the extended class to force our custom fetch call
   @Override
   public boolean isCodeSystemSupported(
       ValidationSupportContext theValidationSupportContext, String theSystem) {

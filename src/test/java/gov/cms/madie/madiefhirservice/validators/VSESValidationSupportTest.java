@@ -113,6 +113,18 @@ class VSESValidationSupportTest {
   }
 
   @Test
+  void fetchValueSetReturnsNullForVsacUrlWithoutCallingClient() {
+    String vsacValueSetUrl = "http://cts.nlm.nih.gov/fhir/ValueSet/2.16.840.1.113762.1.4.1116.56";
+
+    IBaseResource result = validationSupport.fetchValueSet(vsacValueSetUrl);
+
+    assertThat(result, is(nullValue()));
+    verifyNoInteractions(untypedQuery);
+    verifyNoInteractions(query);
+    verify(genericClient, never()).search();
+  }
+
+  @Test
   @SuppressWarnings("unchecked")
   void fetchValueSetAppliesVersionCriteriaWhenVersionIsInUrl() {
     String valueSetUrlWithVersion = "http://hl7.org/fhir/ValueSet/test|1.0.0";
@@ -184,6 +196,24 @@ class VSESValidationSupportTest {
 
   @Test
   @SuppressWarnings("unchecked")
+  void fetchValueSetReturnsNullWhenSearchThrowsException() {
+    String valueSetUrl = "http://hl7.org/fhir/ValueSet/test";
+
+    when(fhirContext.getResourceDefinition("Bundle")).thenReturn(bundleDefinition);
+    when(bundleDefinition.getImplementingClass(IBaseBundle.class)).thenReturn(IBaseBundle.class);
+    when(genericClient.search()).thenReturn(untypedQuery);
+    when(untypedQuery.forResource("ValueSet")).thenReturn(query);
+    when(query.where(any(ICriterion.class))).thenReturn(query);
+    when(query.returnBundle(eq(IBaseBundle.class))).thenReturn(query);
+    when(query.execute()).thenThrow(new RuntimeException("search failed"));
+
+    IBaseResource result = validationSupport.fetchValueSet(valueSetUrl);
+
+    assertThat(result, is(nullValue()));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
   void isValueSetSupportedReturnsTrueWhenValueSetExists() {
     String valueSetUrl = "http://hl7.org/fhir/ValueSet/test";
     IBaseResource mockResource = mock(IBaseResource.class);
@@ -233,6 +263,15 @@ class VSESValidationSupportTest {
 
       assertThat(isSupported, is(false));
     }
+  }
+
+  @Test
+  void isCodeSystemSupportedReturnsFalseWhenSystemOnlyProvided() {
+    boolean isSupported =
+        validationSupport.isCodeSystemSupported(
+            validationSupportContext, "http://hl7.org/fhir/CodeSystem/test");
+
+    assertThat(isSupported, is(false));
   }
 
   @Test
