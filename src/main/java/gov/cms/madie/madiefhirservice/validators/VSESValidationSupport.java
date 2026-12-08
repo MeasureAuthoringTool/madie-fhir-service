@@ -95,7 +95,7 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
   @Override
   public boolean isCodeSystemSupported(
       ValidationSupportContext theValidationSupportContext, String theSystem) {
-    return fetchCodeSystem(theSystem) != null;
+    return false;
   }
 
   @Override
