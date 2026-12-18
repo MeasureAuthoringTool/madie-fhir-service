@@ -117,7 +117,7 @@ public class HumanReadableService extends ResourceUtils {
                 extension.setValue(new UriType(escapeStr(extension.getValue().primitiveValue()))));
   }
 
-  /** 0.5.8 markdownifies or escapes these rich-text fields, so MADiE's HTML would show as tags. */
+  /** 0.5.8 liquid templates markdownifies or escapes these rich-text fields, so MADiE's HTML would show as tags. */
   private void convertRichTextForTemplates(Measure measure) {
     measure.setUsage(RichTextUtil.toMarkDown(measure.getUsage()));
     Stream.of(
