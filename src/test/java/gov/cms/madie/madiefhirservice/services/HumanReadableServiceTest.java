@@ -284,6 +284,21 @@ class HumanReadableServiceTest
                 new org.hl7.fhir.r4.model.Extension(
                     UriConstants.FhirStructureDefinitions.AUTHORITATIVE_SOURCE_URI,
                     new org.hl7.fhir.r4.model.UriType("https://example.org/source?a=1&b=2"))));
+    var definitionTerm =
+        new org.hl7.fhir.r4.model.Extension(UriConstants.CqfMeasures.MEASURE_DEFINITION_EXT_URI);
+    definitionTerm.addExtension("term", new org.hl7.fhir.r4.model.StringType("Term"));
+    definitionTerm.addExtension("definition", new MarkdownType("<p><strong>defined</strong></p>"));
+    measure.addExtension(definitionTerm);
+    measure.setScoring(new CodeableConcept(new Coding().setCode("cohort")));
+    var group = measure.addGroup().setDescription("<p><strong>summary</strong></p>");
+    group.addExtension(
+        UriConstants.CqfMeasures.RATE_AGGREGATION_URI,
+        new org.hl7.fhir.r4.model.StringType("<p><strong>rate</strong></p>"));
+    group
+        .addPopulation()
+        .setCode(new CodeableConcept(new Coding().setCode("initial-population")))
+        .setDescription("<p><strong>population</strong></p>");
+    group.addStratifier().setDescription("<p><strong>stratification</strong></p>");
 
     Library effectiveDataRequirements = (Library) measure.getContained().get(0);
     effectiveDataRequirements.getExtension().get(0).getExtension().stream()
@@ -323,7 +338,10 @@ class HumanReadableServiceTest
     assertTrue(measureHtml.contains("Gleason score &lt;=6)"));
     assertTrue(measureHtml.contains("Value Set A &amp; B"));
     assertTrue(measureHtml.contains("source?a=1&amp;b=2"));
-    assertTrue(measureHtml.contains("<strong>adults</strong>"));
+    for (String bold :
+        List.of("adults", "defined", "summary", "rate", "population", "stratification")) {
+      assertTrue(measureHtml.contains("<strong>" + bold + "</strong>"), bold);
+    }
     assertTrue(measureHtml.contains("Why this &amp; that"));
     assertNoDoubleEscaping(measureHtml);
     assertDoesNotThrow(() -> new org.hl7.fhir.r4.model.Narrative().setDivAsString(measureHtml));

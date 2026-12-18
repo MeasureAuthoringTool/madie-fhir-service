@@ -90,7 +90,10 @@ public class HumanReadableService extends ResourceUtils {
             });
   }
 
-  /** datarequirement.html renders code filter displays raw; for example, "<=6" would break without escaping. */
+  /**
+   * datarequirement.html renders code filter displays raw; for example, "<=6" would break without
+   * escaping.
+   */
   private void escapeCodeFilterDisplays(org.hl7.fhir.r5.model.Library library) {
     library
         .getDataRequirement()
