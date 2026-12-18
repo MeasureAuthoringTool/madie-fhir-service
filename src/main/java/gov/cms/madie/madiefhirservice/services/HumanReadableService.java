@@ -1,8 +1,10 @@
 package gov.cms.madie.madiefhirservice.services;
 
+import gov.cms.madie.madiefhirservice.constants.UriConstants;
 import gov.cms.madie.madiefhirservice.exceptions.HumanReadableGenerationException;
 import gov.cms.madie.madiefhirservice.exceptions.ResourceNotFoundException;
 import gov.cms.madie.madiefhirservice.utils.ResourceUtils;
+import gov.cms.madie.madiefhirservice.utils.RichTextUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hl7.fhir.convertors.advisors.impl.BaseAdvisor_40_50;
@@ -12,10 +14,12 @@ import org.hl7.fhir.r4.model.Library;
 import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r5.model.*;
 import org.hl7.fhir.r5.liquid.LiquidEngine;
+import org.jsoup.Jsoup;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.springframework.web.util.HtmlUtils.htmlEscape;
 
@@ -26,6 +30,9 @@ public class HumanReadableService extends ResourceUtils {
 
   /** cqf-logicDefinition sub-extension holding the CQL statement; escaped by the template. */
   private static final String LOGIC_DEFINITION_STATEMENT = "statement";
+
+  /** cqf-logicDefinition sub-extension holding the definition name; escaped by the template. */
+  private static final String LOGIC_DEFINITION_NAME = "name";
 
   private final LiquidEngine liquidEngine;
 
@@ -59,9 +66,10 @@ public class HumanReadableService extends ResourceUtils {
                             .getExtension()
                             .forEach(
                                 innerExtension -> {
-                                  // logic-definition*.html now escape statements; skip to avoid
-                                  // double-escaping.
-                                  if (LOGIC_DEFINITION_STATEMENT.equals(innerExtension.getUrl())) {
+                                  // logic-definition*.html now escape statements and name
+                                  // anchors; skip to avoid double-escaping.
+                                  if (LOGIC_DEFINITION_STATEMENT.equals(innerExtension.getUrl())
+                                      || LOGIC_DEFINITION_NAME.equals(innerExtension.getUrl())) {
                                     return;
                                   }
                                   if (innerExtension.getValue() instanceof StringType) {
@@ -71,15 +79,77 @@ public class HumanReadableService extends ResourceUtils {
                                   }
                                 });
                       });
-              // population criteria
+              // population criteria; related-artifact*.html escape display themselves.
               relatedArtifacts.forEach(
                   relatedArtifact -> {
                     relatedArtifact.setLabel(escapeStr(relatedArtifact.getLabel()));
                     relatedArtifact.setCitation(escapeStr(relatedArtifact.getCitation()));
-                    relatedArtifact.setDisplay(escapeStr(relatedArtifact.getDisplay()));
                     relatedArtifact.setResource(escapeStr(relatedArtifact.getResource()));
                   });
+              escapeCodeFilterDisplays(lib);
             });
+  }
+
+  /** datarequirement.html renders code filter displays raw; for example, "<=6" would break without escaping. */
+  private void escapeCodeFilterDisplays(org.hl7.fhir.r5.model.Library library) {
+    library
+        .getDataRequirement()
+        .forEach(
+            dataRequirement ->
+                dataRequirement
+                    .getCodeFilter()
+                    .forEach(
+                        cf ->
+                            cf.getCode()
+                                .forEach(
+                                    coding -> coding.setDisplay(escapeStr(coding.getDisplay())))));
+  }
+
+  /** knowledge-artifact-metadata.html renders this URL raw; an unescaped & breaks. */
+  private void escapeAuthoritativeSource(Measure measure) {
+    measure
+        .getExtensionsByUrl(UriConstants.FhirStructureDefinitions.AUTHORITATIVE_SOURCE_URI)
+        .forEach(
+            extension ->
+                extension.setValue(new UriType(escapeStr(extension.getValue().primitiveValue()))));
+  }
+
+  /** 0.5.8 markdownifies or escapes these rich-text fields, so MADiE's HTML would show as tags. */
+  private void convertRichTextForTemplates(Measure measure) {
+    measure.setUsage(RichTextUtil.toMarkDown(measure.getUsage()));
+    Stream.of(
+            UriConstants.CqfMeasures.LIMITATIONS_URI, UriConstants.CqfMeasures.TRENDING_ISSUES_URI)
+        .flatMap(url -> measure.getExtensionsByUrl(url).stream())
+        .forEach(this::convertValueToMarkdown);
+    measure
+        .getExtensionsByUrl(UriConstants.CqfMeasures.MEASURE_DEFINITION_EXT_URI)
+        .forEach(
+            term -> term.getExtensionsByUrl("definition").forEach(this::convertValueToMarkdown));
+    measure
+        .getGroup()
+        .forEach(
+            group -> {
+              group.setDescription(RichTextUtil.toMarkDown(group.getDescription()));
+              group
+                  .getExtensionsByUrl(UriConstants.CqfMeasures.RATE_AGGREGATION_URI)
+                  .forEach(this::convertValueToMarkdown);
+              group
+                  .getPopulation()
+                  .forEach(p -> p.setDescription(RichTextUtil.toMarkDown(p.getDescription())));
+              group
+                  .getStratifier()
+                  .forEach(s -> s.setDescription(RichTextUtil.toMarkDown(s.getDescription())));
+            });
+    // related-artifact.html escapes display, so formatting can't render; keep the text.
+    measure.getRelatedArtifact().stream()
+        .filter(RelatedArtifact::hasDisplay)
+        .forEach(ra -> ra.setDisplay(Jsoup.parse(ra.getDisplay()).text()));
+  }
+
+  private void convertValueToMarkdown(Extension extension) {
+    if (extension.getValue() instanceof PrimitiveType<?> value) {
+      value.setValueAsString(RichTextUtil.toMarkDown(value.getValueAsString()));
+    }
   }
 
   public String generateMeasureHumanReadable(Resource measure, String id) {
@@ -96,6 +166,8 @@ public class HumanReadableService extends ResourceUtils {
 
       // escape measure.contained properties
       escapeContainedProperties(r5Measure);
+      escapeAuthoritativeSource(r5Measure);
+      convertRichTextForTemplates(r5Measure);
 
       String measureTemplate = getData("/templates/Measure.liquid");
       LiquidEngine.LiquidDocument doc = liquidEngine.parse(measureTemplate, "hr-script");
@@ -142,22 +214,7 @@ public class HumanReadableService extends ResourceUtils {
     r5Library.setPurpose(escapeStr(r5Library.getPurpose()));
     r5Library.setUsage(escapeStr(r5Library.getUsage()));
     r5Library.setCopyright(escapeStr(r5Library.getCopyright()));
-
-    r5Library
-        .getRelatedArtifact()
-        .forEach(
-            relatedArtifact -> relatedArtifact.setDisplay(escapeStr(relatedArtifact.getDisplay())));
-    r5Library
-        .getDataRequirement()
-        .forEach(
-            dataRequirement ->
-                dataRequirement
-                    .getCodeFilter()
-                    .forEach(
-                        cf ->
-                            cf.getCode()
-                                .forEach(
-                                    coding -> coding.setDisplay(escapeStr(coding.getDisplay())))));
+    escapeCodeFilterDisplays(r5Library);
 
     // Keep only the CQL attachment; library-content.html escapes its contents.
     r5Library.setContent(
