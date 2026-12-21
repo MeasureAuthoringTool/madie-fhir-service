@@ -22,6 +22,7 @@ import org.hl7.fhir.common.hapi.validation.support.RemoteTerminologyServiceValid
 import org.hl7.fhir.instance.model.api.IBaseBundle;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.ValueSet;
+import org.jspecify.annotations.NonNull;
 
 import java.util.Collections;
 import java.util.List;
@@ -61,13 +62,25 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
     return fetchValueSet(theValueSetUrl) != null;
   }
 
+  private boolean isVsacUrl(String url) {
+    return url != null && url.startsWith(VSAC_URL_PREFIX);
+  }
+
+  @Override
+  public @Nullable IBaseResource fetchValueSet(@NonNull String theValueSetUrl, @Nullable String theVersion) {
+    // only fetch IG value sets that are not in VSAC
+    if(isVsacUrl(theValueSetUrl)) {
+      return null;
+    }
+    return fetchValueSet(theValueSetUrl+ "|" + theVersion);
+  }
+
   @Override
   public IBaseResource fetchValueSet(String theValueSetUrl) {
     // only fetch IG value sets that are not in VSAC
-    if (theValueSetUrl != null && theValueSetUrl.startsWith(VSAC_URL_PREFIX)) {
+    if (isVsacUrl(theValueSetUrl)) {
       return null;
     }
-
     Class<? extends IBaseBundle> bundleType =
         this.myCtx.getResourceDefinition("Bundle").getImplementingClass(IBaseBundle.class);
     String[] valueSetParams = theValueSetUrl.split("\\|");
@@ -76,7 +89,7 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
             .search()
             .forResource("ValueSet")
             .where(ValueSet.URL.matches().value(valueSetParams[0]));
-    if (valueSetParams != null && valueSetParams.length > 1) {
+    if (valueSetParams.length > 1) {
       valueSetQuery.where(ValueSet.VERSION.exactly().code(valueSetParams[1]));
     }
     try {
@@ -92,15 +105,16 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
     }
   }
 
+  // Override the extended class to force our custom fetch call
   @Override
   public boolean isCodeSystemSupported(
       ValidationSupportContext theValidationSupportContext, String theSystem) {
-    return false;
+    return fetchCodeSystem(theSystem) != null;
   }
 
   @Override
   public boolean isCodeSystemSupported(
-      ValidationSupportContext theValidationSupportContext, String theSystem, String theVersion) {
+    @NonNull ValidationSupportContext theValidationSupportContext, String theSystem, String theVersion) {
     return false;
   }
 
@@ -194,6 +208,16 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
       String theCode,
       String theDisplay,
       String theValueSetUrl) {
+    return null;
+  }
+
+  @Override
+  protected CodeValidationResult invokeRemoteValidateCode(String theCodeSystem, String theCode, String theDisplay, String theValueSetUrl, IBaseResource theValueSet) {
+    return null;
+  }
+
+  @Override
+  protected CodeValidationResult invokeRemoteValidateCode(String theCodeSystem, String theCodeSystemVersion, String theCode, String theDisplay, String theValueSetUrl, IBaseResource theValueSet) {
     return null;
   }
 
