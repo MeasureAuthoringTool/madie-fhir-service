@@ -5,7 +5,10 @@ import ca.uhn.fhir.context.support.ConceptValidationOptions;
 import ca.uhn.fhir.context.support.IValidationSupport;
 import ca.uhn.fhir.context.support.ValidationSupportContext;
 import ca.uhn.fhir.rest.api.EncodingEnum;
+import ca.uhn.fhir.rest.client.apache.ApacheRestfulClientFactory;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
+import ca.uhn.fhir.rest.client.api.IRestfulClientFactory;
+import ca.uhn.fhir.rest.client.api.ServerValidationModeEnum;
 import ca.uhn.fhir.rest.client.interceptor.BasicAuthInterceptor;
 import ca.uhn.fhir.rest.gclient.IQuery;
 import ca.uhn.fhir.util.BundleUtil;
@@ -45,10 +48,27 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
       String serviceBaseUrl,
       BasicAuthInterceptor basicAuthInterceptor,
       ValidationConfig validationConfig) {
+    this(
+        theFhirContext,
+        serviceBaseUrl,
+        basicAuthInterceptor,
+        validationConfig,
+        new ApacheRestfulClientFactory(theFhirContext));
+  }
+
+  VSESValidationSupport(
+      FhirContext theFhirContext,
+      String serviceBaseUrl,
+      BasicAuthInterceptor basicAuthInterceptor,
+      ValidationConfig validationConfig,
+      IRestfulClientFactory vsesClientFactory) {
     // Pass an empty base URL to parent to prevent it from attempting remote calls itself
-    super(theFhirContext, serviceBaseUrl);
-    this.addClientInterceptor(basicAuthInterceptor);
-    client = super.myCtx.newRestfulGenericClient(getBaseUrl());
+    // Custom client factory to skip /metadata call, which is not supported by VSES, resulting in a 401.
+    super(theFhirContext, serviceBaseUrl, vsesClientFactory);
+    vsesClientFactory.setServerValidationMode(ServerValidationModeEnum.NEVER);
+
+    addClientInterceptor(basicAuthInterceptor);
+    client = vsesClientFactory.newGenericClient(getBaseUrl());
     client.registerInterceptor(basicAuthInterceptor);
     // Force JSON encoding to handle servers that return incorrect Content-Type headers
     client.setEncoding(EncodingEnum.JSON);
