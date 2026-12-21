@@ -63,7 +63,8 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
       ValidationConfig validationConfig,
       IRestfulClientFactory vsesClientFactory) {
     // Pass an empty base URL to parent to prevent it from attempting remote calls itself
-    // Custom client factory to skip /metadata call, which is not supported by VSES, resulting in a 401.
+    // Custom client factory to skip /metadata call, which is not supported by VSES, resulting in a
+    // 401.
     super(theFhirContext, serviceBaseUrl, vsesClientFactory);
     vsesClientFactory.setServerValidationMode(ServerValidationModeEnum.NEVER);
 
