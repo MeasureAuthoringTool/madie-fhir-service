@@ -54,9 +54,7 @@ public class HapiFhirConfig {
   @Bean
   @Qualifier("qicore6FhirContext")
   public FhirContext qicore6FhirContext() {
-    FhirContext fhirContext = FhirContext.forR4();
-    fhirContext.getRestfulClientFactory().setSocketTimeout(60*60_000); // 60 minutes
-    return fhirContext;
+    return FhirContext.forR4();
   }
 
   @Bean
@@ -68,9 +66,7 @@ public class HapiFhirConfig {
   @Bean
   @Qualifier("usqualitycore05FhirContext")
   public FhirContext usqualitycore05FhirContext() {
-    FhirContext fhirContext = FhirContext.forR4();
-    fhirContext.getRestfulClientFactory().setSocketTimeout(60*60_000); // 60 minutes
-    return fhirContext;
+    return FhirContext.forR4();
   }
 
   @Bean
