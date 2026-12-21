@@ -87,12 +87,15 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
   }
 
   @Override
-  public @Nullable IBaseResource fetchValueSet(@NonNull String theValueSetUrl, @Nullable String theVersion) {
+  public @Nullable IBaseResource fetchValueSet(
+      @NonNull String theValueSetUrl, @Nullable String theVersion) {
     // only fetch IG value sets that are not in VSAC
-    if(isVsacUrl(theValueSetUrl)) {
+    if (isVsacUrl(theValueSetUrl)) {
       return null;
     }
-    return fetchValueSet(theValueSetUrl+ "|" + theVersion);
+    return StringUtils.isNotBlank(theVersion)
+        ? fetchValueSet(theValueSetUrl + "|" + theVersion)
+        : fetchValueSet(theValueSetUrl);
   }
 
   @Override
@@ -121,8 +124,8 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
       return !resultsList.isEmpty() ? resultsList.get(0) : null;
     } catch (Exception e) {
       log.error("Failed to fetch ValueSet from VSES", e);
-      return null;
     }
+    return null;
   }
 
   // Override the extended class to force our custom fetch call
@@ -134,7 +137,9 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
 
   @Override
   public boolean isCodeSystemSupported(
-    @NonNull ValidationSupportContext theValidationSupportContext, String theSystem, String theVersion) {
+      @NonNull ValidationSupportContext theValidationSupportContext,
+      String theSystem,
+      String theVersion) {
     return false;
   }
 
@@ -232,12 +237,23 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
   }
 
   @Override
-  protected CodeValidationResult invokeRemoteValidateCode(String theCodeSystem, String theCode, String theDisplay, String theValueSetUrl, IBaseResource theValueSet) {
+  protected CodeValidationResult invokeRemoteValidateCode(
+      String theCodeSystem,
+      String theCode,
+      String theDisplay,
+      String theValueSetUrl,
+      IBaseResource theValueSet) {
     return null;
   }
 
   @Override
-  protected CodeValidationResult invokeRemoteValidateCode(String theCodeSystem, String theCodeSystemVersion, String theCode, String theDisplay, String theValueSetUrl, IBaseResource theValueSet) {
+  protected CodeValidationResult invokeRemoteValidateCode(
+      String theCodeSystem,
+      String theCodeSystemVersion,
+      String theCode,
+      String theDisplay,
+      String theValueSetUrl,
+      IBaseResource theValueSet) {
     return null;
   }
 

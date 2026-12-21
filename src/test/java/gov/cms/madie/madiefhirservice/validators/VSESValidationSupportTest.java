@@ -6,7 +6,10 @@ import ca.uhn.fhir.context.support.ConceptValidationOptions;
 import ca.uhn.fhir.context.support.IValidationSupport;
 import ca.uhn.fhir.context.support.ValidationSupportContext;
 import ca.uhn.fhir.i18n.HapiLocalizer;
+import ca.uhn.fhir.rest.api.EncodingEnum;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
+import ca.uhn.fhir.rest.client.api.IRestfulClientFactory;
+import ca.uhn.fhir.rest.client.api.ServerValidationModeEnum;
 import ca.uhn.fhir.rest.client.interceptor.BasicAuthInterceptor;
 import ca.uhn.fhir.rest.gclient.ICriterion;
 import ca.uhn.fhir.rest.gclient.IQuery;
@@ -20,6 +23,7 @@ import org.hl7.fhir.r4.model.ValueSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -43,6 +47,7 @@ class VSESValidationSupportTest {
   private FhirContext fhirContext;
 
   @Mock private BasicAuthInterceptor basicAuthInterceptor;
+  @Mock private IRestfulClientFactory vsesClientFactory;
   @Mock private IGenericClient genericClient;
   @Mock private IUntypedQuery untypedQuery;
   @Mock private IQuery<IBaseBundle> query;
@@ -69,21 +74,23 @@ class VSESValidationSupportTest {
             invocation ->
                 realR4.getResourceDefinition(invocation.getArgument(0, IBaseResource.class)));
 
-    when(fhirContext.newRestfulGenericClient(baseUrl)).thenReturn(genericClient);
-    doNothing().when(genericClient).registerInterceptor(basicAuthInterceptor);
+    when(vsesClientFactory.newGenericClient(baseUrl)).thenReturn(genericClient);
 
     validationSupport =
-        new VSESValidationSupport(fhirContext, baseUrl, basicAuthInterceptor, validationConfig);
+        new VSESValidationSupport(
+            fhirContext, baseUrl, basicAuthInterceptor, validationConfig, vsesClientFactory);
     valueSet = new ValueSet();
     valueSet.setUrl("http://hl7.org/fhir/ValueSet/test");
     valueSet.setExpansion(new ValueSet.ValueSetExpansionComponent());
   }
 
   @Test
-  void constructorInitializesClientWithBaseUrlAndInterceptors() {
-    verify(fhirContext).newRestfulGenericClient(baseUrl);
+  void constructorConfiguresDedicatedFactoryAndClient() {
+    InOrder factoryCalls = inOrder(vsesClientFactory);
+    factoryCalls.verify(vsesClientFactory).setServerValidationMode(ServerValidationModeEnum.NEVER);
+    factoryCalls.verify(vsesClientFactory).newGenericClient(baseUrl);
     verify(genericClient).registerInterceptor(basicAuthInterceptor);
-    assertThat(validationSupport, is(notNullValue()));
+    verify(genericClient).setEncoding(EncodingEnum.JSON);
   }
 
   @Test

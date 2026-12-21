@@ -15,14 +15,15 @@ import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.hl7.fhir.common.hapi.validation.support.RemoteTerminologyServiceValidationSupport;
 import org.hl7.fhir.common.hapi.validation.support.ValidationSupportUtils;
 import org.hl7.fhir.instance.model.api.IBaseBundle;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.CodeSystem;
-import jakarta.annotation.Nonnull;
 import org.hl7.fhir.r4.model.ValueSet;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -108,7 +109,7 @@ public class CustomRemoteTerminologyServiceValidationSupport
       String theCodeSystem,
       String theCode,
       String theDisplay,
-      @Nonnull IBaseResource theValueSet) {
+      @NonNull IBaseResource theValueSet) {
 
     IBaseResource valueSet = theValueSet;
 
@@ -137,25 +138,31 @@ public class CustomRemoteTerminologyServiceValidationSupport
   }
 
   @Override
+  public @Nullable IBaseResource fetchValueSet(
+      @NonNull String theValueSetUrl, @Nullable String theVersion) {
+    if (StringUtils.isBlank(theValueSetUrl)
+        || !Strings.CI.contains(theValueSetUrl, "cts.nlm.nih.gov")) {
+      return null;
+    }
+    return fetchValueSet(theValueSetUrl);
+  }
+
+  @Override
   public IBaseResource fetchValueSet(String theValueSetUrl) {
     // disable code value set fetch for remote terminology service because it appears that VSAC
     // doesn't support value set search with summary mode
     // Added cases it calls for cts value sets
     if (StringUtils.isBlank(theValueSetUrl)
-        || !StringUtils.contains(theValueSetUrl, "cts.nlm.nih.gov")) {
+        || !Strings.CI.contains(theValueSetUrl, "cts.nlm.nih.gov")) {
       return null;
-    } else {
-      Class<? extends IBaseBundle> bundleType =
-          this.myCtx.getResourceDefinition("Bundle").getImplementingClass(IBaseBundle.class);
-      IQuery<IBaseBundle> valueSetQuery =
-          client
-              .search()
-              .forResource("ValueSet")
-              .where(ValueSet.URL.matches().value(theValueSetUrl));
-      IBaseBundle results = valueSetQuery.returnBundle(bundleType).execute();
-      List<IBaseResource> resultsList = BundleUtil.toListOfResources(this.myCtx, results);
-      return !resultsList.isEmpty() ? resultsList.get(0) : null;
     }
+    Class<? extends IBaseBundle> bundleType =
+        this.myCtx.getResourceDefinition("Bundle").getImplementingClass(IBaseBundle.class);
+    IQuery<IBaseBundle> valueSetQuery =
+        client.search().forResource("ValueSet").where(ValueSet.URL.matches().value(theValueSetUrl));
+    IBaseBundle results = valueSetQuery.returnBundle(bundleType).execute();
+    List<IBaseResource> resultsList = BundleUtil.toListOfResources(this.myCtx, results);
+    return !resultsList.isEmpty() ? resultsList.get(0) : null;
   }
 
   protected CodeValidationResult invokeSuperRemoteValidateCode(
