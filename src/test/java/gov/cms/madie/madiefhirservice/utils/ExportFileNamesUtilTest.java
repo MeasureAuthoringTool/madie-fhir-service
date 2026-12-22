@@ -35,6 +35,18 @@ public class ExportFileNamesUtilTest {
   }
 
   @Test
+  void getExportFileNameUsesFhirForUsQualityCore() {
+    Measure msr = measure.toBuilder().model(ModelType.US_QUALITY_CORE_0_5_0.getValue()).build();
+    assertEquals("ecqm-v1.0.000-FHIR", ExportFileNamesUtil.getExportFileName(msr));
+  }
+
+  @Test
+  void getExportFileNameKeepsModelForQdm() {
+    Measure msr = measure.toBuilder().model(ModelType.QDM_5_6.getValue()).build();
+    assertEquals("ecqm-v1.0.000-QDM v5.6", ExportFileNamesUtil.getExportFileName(msr));
+  }
+
+  @Test
   void getTestCaseExportFileNameTest() {
     assertEquals(
         uuid + "/ecqm-v1.0.000-group-test",
