@@ -5,13 +5,17 @@ import ca.uhn.fhir.context.support.ConceptValidationOptions;
 import ca.uhn.fhir.context.support.IValidationSupport;
 import ca.uhn.fhir.context.support.ValidationSupportContext;
 import ca.uhn.fhir.rest.api.EncodingEnum;
+import ca.uhn.fhir.rest.client.apache.ApacheRestfulClientFactory;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
+import ca.uhn.fhir.rest.client.api.IRestfulClientFactory;
+import ca.uhn.fhir.rest.client.api.ServerValidationModeEnum;
 import ca.uhn.fhir.rest.client.interceptor.BasicAuthInterceptor;
 import ca.uhn.fhir.rest.gclient.IQuery;
 import ca.uhn.fhir.util.BundleUtil;
 import gov.cms.madie.madiefhirservice.config.ValidationConfig;
 import gov.cms.madie.madiefhirservice.utils.FhirResourceHelpers;
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -21,6 +25,7 @@ import org.hl7.fhir.common.hapi.validation.support.RemoteTerminologyServiceValid
 import org.hl7.fhir.instance.model.api.IBaseBundle;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.ValueSet;
+import org.jspecify.annotations.NonNull;
 
 import java.util.Collections;
 import java.util.List;
@@ -33,6 +38,8 @@ import java.util.List;
 @Slf4j
 public class VSESValidationSupport extends RemoteTerminologyServiceValidationSupport {
 
+  private static final String VSAC_URL_PREFIX = "http://cts.nlm.nih.gov/fhir/";
+
   private final IGenericClient client;
   private ValidationConfig validationConfig;
 
@@ -41,10 +48,28 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
       String serviceBaseUrl,
       BasicAuthInterceptor basicAuthInterceptor,
       ValidationConfig validationConfig) {
+    this(
+        theFhirContext,
+        serviceBaseUrl,
+        basicAuthInterceptor,
+        validationConfig,
+        new ApacheRestfulClientFactory(theFhirContext));
+  }
+
+  VSESValidationSupport(
+      FhirContext theFhirContext,
+      String serviceBaseUrl,
+      BasicAuthInterceptor basicAuthInterceptor,
+      ValidationConfig validationConfig,
+      IRestfulClientFactory vsesClientFactory) {
     // Pass an empty base URL to parent to prevent it from attempting remote calls itself
-    super(theFhirContext, serviceBaseUrl);
-    this.addClientInterceptor(basicAuthInterceptor);
-    client = super.myCtx.newRestfulGenericClient(getBaseUrl());
+    // Custom client factory to skip /metadata call, which is not supported by VSES, resulting in a
+    // 401.
+    super(theFhirContext, serviceBaseUrl, vsesClientFactory);
+    vsesClientFactory.setServerValidationMode(ServerValidationModeEnum.NEVER);
+
+    addClientInterceptor(basicAuthInterceptor);
+    client = vsesClientFactory.newGenericClient(getBaseUrl());
     client.registerInterceptor(basicAuthInterceptor);
     // Force JSON encoding to handle servers that return incorrect Content-Type headers
     client.setEncoding(EncodingEnum.JSON);
@@ -58,8 +83,28 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
     return fetchValueSet(theValueSetUrl) != null;
   }
 
+  private boolean isVsacUrl(String url) {
+    return url != null && url.startsWith(VSAC_URL_PREFIX);
+  }
+
+  @Override
+  public @Nullable IBaseResource fetchValueSet(
+      @NonNull String theValueSetUrl, @Nullable String theVersion) {
+    // only fetch IG value sets that are not in VSAC
+    if (isVsacUrl(theValueSetUrl)) {
+      return null;
+    }
+    return StringUtils.isNotBlank(theVersion)
+        ? fetchValueSet(theValueSetUrl + "|" + theVersion)
+        : fetchValueSet(theValueSetUrl);
+  }
+
   @Override
   public IBaseResource fetchValueSet(String theValueSetUrl) {
+    // only fetch IG value sets that are not in VSAC
+    if (isVsacUrl(theValueSetUrl)) {
+      return null;
+    }
     Class<? extends IBaseBundle> bundleType =
         this.myCtx.getResourceDefinition("Bundle").getImplementingClass(IBaseBundle.class);
     String[] valueSetParams = theValueSetUrl.split("\\|");
@@ -68,15 +113,20 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
             .search()
             .forResource("ValueSet")
             .where(ValueSet.URL.matches().value(valueSetParams[0]));
-    if (valueSetParams != null && valueSetParams.length > 1) {
+    if (valueSetParams.length > 1) {
       valueSetQuery.where(ValueSet.VERSION.exactly().code(valueSetParams[1]));
     }
-    IBaseBundle results = valueSetQuery.returnBundle(bundleType).execute();
-    if (results == null) {
-      return null;
+    try {
+      IBaseBundle results = valueSetQuery.returnBundle(bundleType).execute();
+      if (results == null) {
+        return null;
+      }
+      List<IBaseResource> resultsList = BundleUtil.toListOfResources(this.myCtx, results);
+      return !resultsList.isEmpty() ? resultsList.get(0) : null;
+    } catch (Exception e) {
+      log.error("Failed to fetch ValueSet from VSES", e);
     }
-    List<IBaseResource> resultsList = BundleUtil.toListOfResources(this.myCtx, results);
-    return !resultsList.isEmpty() ? resultsList.get(0) : null;
+    return null;
   }
 
   // Override the extended class to force our custom fetch call
@@ -87,9 +137,22 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
   }
 
   @Override
+  public boolean isCodeSystemSupported(
+      @NonNull ValidationSupportContext theValidationSupportContext,
+      String theSystem,
+      String theVersion) {
+    return false;
+  }
+
+  @Override
   public IBaseResource fetchCodeSystem(String theSystem) {
     // VSES does not support CodeSystem validation, so we can return null here to skip to the next
     // validation support module in the chain
+    return null;
+  }
+
+  @Override
+  public IBaseResource fetchCodeSystem(@Nonnull String theSystem, @Nullable String theVersion) {
     return null;
   }
 
@@ -171,6 +234,27 @@ public class VSESValidationSupport extends RemoteTerminologyServiceValidationSup
       String theCode,
       String theDisplay,
       String theValueSetUrl) {
+    return null;
+  }
+
+  @Override
+  protected CodeValidationResult invokeRemoteValidateCode(
+      String theCodeSystem,
+      String theCode,
+      String theDisplay,
+      String theValueSetUrl,
+      IBaseResource theValueSet) {
+    return null;
+  }
+
+  @Override
+  protected CodeValidationResult invokeRemoteValidateCode(
+      String theCodeSystem,
+      String theCodeSystemVersion,
+      String theCode,
+      String theDisplay,
+      String theValueSetUrl,
+      IBaseResource theValueSet) {
     return null;
   }
 
