@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -212,7 +213,7 @@ class HumanReadableServiceTest
             .generateMeasureHumanReadable(measure, "template-version-check");
 
     assertTrue(
-        measureHtml.contains("version 0.5.6 of the sample-content-ig Liquid templates"),
+        measureHtml.contains("version 0.5.8 of the sample-content-ig Liquid templates"),
         "Human Readable should report the pinned Liquid template version");
   }
 
@@ -261,6 +262,89 @@ class HumanReadableServiceTest
         libraryHtml.contains("Interval&lt;DateTime&gt;"),
         "Library CQL content should be escaped exactly once");
     assertNoDoubleEscaping(libraryHtml);
+  }
+
+  /** Special characters and MADiE rich text must render through the 0.5.8 templates. */
+  @Test
+  public void humanReadableRendersSpecialCharactersAndRichText() throws IOException {
+    measure
+        .addRelatedArtifact()
+        .setType(RelatedArtifactType.JUSTIFICATION)
+        .setDisplay("<p>Why <strong>this</strong> &amp; that</p>");
+    measure
+        .getExtension()
+        .addAll(
+            List.of(
+                new org.hl7.fhir.r4.model.Extension(
+                    UriConstants.CqfMeasures.EFFECTIVE_DATA_REQUIREMENT_URL,
+                    new Reference().setReference("#effective-data-requirements")),
+                new org.hl7.fhir.r4.model.Extension(
+                    UriConstants.CqfMeasures.LIMITATIONS_URI,
+                    new MarkdownType("<p>Limited to <strong>adults</strong></p>")),
+                new org.hl7.fhir.r4.model.Extension(
+                    UriConstants.FhirStructureDefinitions.AUTHORITATIVE_SOURCE_URI,
+                    new org.hl7.fhir.r4.model.UriType("https://example.org/source?a=1&b=2"))));
+    var definitionTerm =
+        new org.hl7.fhir.r4.model.Extension(UriConstants.CqfMeasures.MEASURE_DEFINITION_EXT_URI);
+    definitionTerm.addExtension("term", new org.hl7.fhir.r4.model.StringType("Term"));
+    definitionTerm.addExtension("definition", new MarkdownType("<p><strong>defined</strong></p>"));
+    measure.addExtension(definitionTerm);
+    measure.setScoring(new CodeableConcept(new Coding().setCode("cohort")));
+    var group = measure.addGroup().setDescription("<p><strong>summary</strong></p>");
+    group.addExtension(
+        UriConstants.CqfMeasures.RATE_AGGREGATION_URI,
+        new org.hl7.fhir.r4.model.StringType("<p><strong>rate</strong></p>"));
+    group
+        .addPopulation()
+        .setCode(new CodeableConcept(new Coding().setCode("initial-population")))
+        .setDescription("<p><strong>population</strong></p>");
+    group.addStratifier().setDescription("<p><strong>stratification</strong></p>");
+
+    Library effectiveDataRequirements = (Library) measure.getContained().get(0);
+    effectiveDataRequirements.getExtension().get(0).getExtension().stream()
+        .filter(subExtension -> "name".equals(subExtension.getUrl()))
+        .findFirst()
+        .ifPresent(name -> name.setValue(new org.hl7.fhir.r4.model.StringType("Age < 18")));
+    Coding gleasonCode =
+        new Coding(
+            "http://loinc.org", "LA30794-4", "ISUP Grade (Grade Group) 1 (Gleason score <=6)");
+    effectiveDataRequirements
+        .getExtension()
+        .add(
+            new org.hl7.fhir.r4.model.Extension(
+                UriConstants.CqfMeasures.DIRECT_REFERENCE_CODE_URI, gleasonCode));
+    effectiveDataRequirements
+        .addDataRequirement()
+        .setType("Observation")
+        .addCodeFilter()
+        .setPath("code")
+        .addCode(gleasonCode.copy());
+    effectiveDataRequirements
+        .getRelatedArtifact()
+        .add(
+            new RelatedArtifact()
+                .setType(RelatedArtifactType.DEPENDSON)
+                .setDisplay("Value Set A & B")
+                .setResource("http://cts.nlm.nih.gov/fhir/ValueSet/1.2.3"));
+
+    var realEngine =
+        new LiquidEngine(new SimpleWorkerContext.SimpleWorkerContextBuilder().build(), null);
+    realEngine.setIncludeResolver(this);
+
+    var measureHtml =
+        new HumanReadableService(realEngine)
+            .generateMeasureHumanReadable(measure, "special-characters-and-rich-text-check");
+
+    assertTrue(measureHtml.contains("Gleason score &lt;=6)"));
+    assertTrue(measureHtml.contains("Value Set A &amp; B"));
+    assertTrue(measureHtml.contains("source?a=1&amp;b=2"));
+    for (String bold :
+        List.of("adults", "defined", "summary", "rate", "population", "stratification")) {
+      assertTrue(measureHtml.contains("<strong>" + bold + "</strong>"), bold);
+    }
+    assertTrue(measureHtml.contains("Why this &amp; that"));
+    assertNoDoubleEscaping(measureHtml);
+    assertDoesNotThrow(() -> new org.hl7.fhir.r4.model.Narrative().setDivAsString(measureHtml));
   }
 
   private void assertNoDoubleEscaping(String html) {
