@@ -134,6 +134,43 @@ class CustomRemoteTerminologyServiceValidationSupportTest {
 
   @Test
   @SuppressWarnings("unchecked")
+  void testFetchCodeSystemWithVersionReturnsResourceWhenFound() {
+    // given
+    String system = "http://example.com/CodeSystem/test";
+    String version = "1.0.0";
+    List<IBaseResource> resourceList = List.of(codeSystemResource);
+
+    // Mock the FhirContext setup
+    when(fhirContext.getResourceDefinition("Bundle")).thenReturn(bundleDefinition);
+    when(bundleDefinition.getImplementingClass(IBaseBundle.class)).thenReturn(IBaseBundle.class);
+
+    // Mock the search chain on the stored client
+    when(genericClient.search()).thenReturn(untypedQuery);
+    when(untypedQuery.forResource("CodeSystem")).thenReturn(query);
+    when(query.where(any(ICriterion.class))).thenReturn(query);
+    when(query.count(1)).thenReturn(query);
+    when(query.returnBundle(eq(IBaseBundle.class))).thenReturn(query);
+    when(query.execute()).thenReturn(bundle);
+
+    // Mock BundleUtil
+    try (MockedStatic<BundleUtil> bundleUtilMock = mockStatic(BundleUtil.class)) {
+      bundleUtilMock
+          .when(() -> BundleUtil.toListOfResources(fhirContext, bundle))
+          .thenReturn(resourceList);
+
+      // when
+      IBaseResource result = validationSupport.fetchCodeSystem(system, version);
+
+      // then
+      assertThat(result, is(codeSystemResource));
+      verify(untypedQuery).forResource("CodeSystem");
+      verify(query, times(2)).where(any(ICriterion.class));
+      verify(query).count(1);
+    }
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
   void testFetchCodeSystemReturnsNullWhenNoResourcesFound() {
     // given
     String system = "http://example.com/CodeSystem/notfound";
@@ -573,6 +610,22 @@ class CustomRemoteTerminologyServiceValidationSupportTest {
   }
 
   @Test
+  void testFetchValueSetReturnsNullForBlankUrlAndAnyVersion() {
+    String blankUrl = "";
+    String version = "123";
+    IBaseResource result = validationSupport.fetchValueSet(blankUrl, version);
+    assertThat(result, is(nullValue()));
+  }
+
+  @Test
+  void testFetchValueSetReturnsNullForNonCtsUrlAndAnyVersion() {
+    String nonCtsUrl = "http://example.com/fhir/ValueSet/123";
+    String version = "123";
+    IBaseResource result = validationSupport.fetchValueSet(nonCtsUrl, version);
+    assertThat(result, is(nullValue()));
+  }
+
+  @Test
   void testFetchValueSetReturnsFirstResourceForValidCtsUrl() {
     String validCtsUrl = "http://cts.nlm.nih.gov/fhir/ValueSet/123";
 
@@ -593,6 +646,34 @@ class CustomRemoteTerminologyServiceValidationSupportTest {
 
       // when
       IBaseResource result = validationSupport.fetchValueSet(validCtsUrl);
+
+      // then
+      assertThat(result, is(codeSystemResource));
+    }
+  }
+
+  @Test
+  void testFetchValueSetReturnsFirstResourceForValidCtsUrlAndVersion() {
+    String validCtsUrl = "http://cts.nlm.nih.gov/fhir/ValueSet/123";
+    String version = "1.0.0";
+
+    when(fhirContext.getResourceDefinition("Bundle")).thenReturn(bundleDefinition);
+    when(bundleDefinition.getImplementingClass(IBaseBundle.class)).thenReturn(IBaseBundle.class);
+
+    when(genericClient.search()).thenReturn(untypedQuery);
+    when(untypedQuery.forResource("ValueSet")).thenReturn(query);
+    when(query.where((ICriterion<?>) any())).thenReturn(query);
+    when(query.returnBundle(IBaseBundle.class)).thenReturn(query);
+    when(query.execute()).thenReturn(bundle);
+
+    List<IBaseResource> mockResources = List.of(codeSystemResource);
+    try (MockedStatic<BundleUtil> bundleUtilMock = mockStatic(BundleUtil.class)) {
+      bundleUtilMock
+          .when(() -> BundleUtil.toListOfResources(fhirContext, bundle))
+          .thenReturn(mockResources);
+
+      // when
+      IBaseResource result = validationSupport.fetchValueSet(validCtsUrl, version);
 
       // then
       assertThat(result, is(codeSystemResource));
