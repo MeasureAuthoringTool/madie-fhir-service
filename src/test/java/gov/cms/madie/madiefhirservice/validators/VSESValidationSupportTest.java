@@ -140,6 +140,85 @@ class VSESValidationSupportTest {
   }
 
   @Test
+  void fetchValueSetWithVersionReturnsNullForVsacUrlWithoutCallingClient() {
+    String vsacValueSetUrl = "http://cts.nlm.nih.gov/fhir/ValueSet/2.16.840.1.113762.1.4.1116.56";
+    String version = "1.0.0";
+
+    IBaseResource result = validationSupport.fetchValueSet(vsacValueSetUrl, version);
+
+    assertThat(result, is(nullValue()));
+    verifyNoInteractions(untypedQuery);
+    verifyNoInteractions(query);
+    verify(genericClient, never()).search();
+  }
+
+  @Test
+  void fetchValueSetWithNullVersionReturnsNullForVsacUrlWithoutCallingClient() {
+    String vsacValueSetUrl = "http://cts.nlm.nih.gov/fhir/ValueSet/2.16.840.1.113762.1.4.1116.56";
+
+    IBaseResource result = validationSupport.fetchValueSet(vsacValueSetUrl, null);
+
+    assertThat(result, is(nullValue()));
+    verifyNoInteractions(untypedQuery);
+    verifyNoInteractions(query);
+    verify(genericClient, never()).search();
+  }
+
+  @Test
+  void fetchValueSetAppliesVersionCriteriaWhenPassedIn() {
+    String valueSetUrl = "http://hl7.org/fhir/ValueSet/test";
+    String version = "1.0.0";
+    IBaseResource mockResource = mock(IBaseResource.class);
+    List<IBaseResource> resourceList = List.of(mockResource);
+
+    when(fhirContext.getResourceDefinition("Bundle")).thenReturn(bundleDefinition);
+    when(bundleDefinition.getImplementingClass(IBaseBundle.class)).thenReturn(IBaseBundle.class);
+    when(genericClient.search()).thenReturn(untypedQuery);
+    when(untypedQuery.forResource("ValueSet")).thenReturn(query);
+    when(query.where(any(ICriterion.class))).thenReturn(query);
+    when(query.returnBundle(eq(IBaseBundle.class))).thenReturn(query);
+    when(query.execute()).thenReturn(bundle);
+
+    try (MockedStatic<BundleUtil> bundleUtilMock = mockStatic(BundleUtil.class)) {
+      bundleUtilMock
+          .when(() -> BundleUtil.toListOfResources(fhirContext, bundle))
+          .thenReturn(resourceList);
+
+      IBaseResource result = validationSupport.fetchValueSet(valueSetUrl, version);
+
+      assertThat(result, is(mockResource));
+      verify(query, times(2)).where(any(ICriterion.class));
+    }
+  }
+
+  @Test
+  void fetchValueSetHandlesNullVersion() {
+    String valueSetUrl = "http://hl7.org/fhir/ValueSet/test";
+    String version = null;
+    IBaseResource mockResource = mock(IBaseResource.class);
+    List<IBaseResource> resourceList = List.of(mockResource);
+
+    when(fhirContext.getResourceDefinition("Bundle")).thenReturn(bundleDefinition);
+    when(bundleDefinition.getImplementingClass(IBaseBundle.class)).thenReturn(IBaseBundle.class);
+    when(genericClient.search()).thenReturn(untypedQuery);
+    when(untypedQuery.forResource("ValueSet")).thenReturn(query);
+    when(query.where(any(ICriterion.class))).thenReturn(query);
+    when(query.returnBundle(eq(IBaseBundle.class))).thenReturn(query);
+    when(query.execute()).thenReturn(bundle);
+
+    try (MockedStatic<BundleUtil> bundleUtilMock = mockStatic(BundleUtil.class)) {
+      bundleUtilMock
+          .when(() -> BundleUtil.toListOfResources(fhirContext, bundle))
+          .thenReturn(resourceList);
+
+      IBaseResource result = validationSupport.fetchValueSet(valueSetUrl, version);
+
+      assertThat(result, is(mockResource));
+      verify(query).where(any(ICriterion.class));
+    }
+  }
+
+  @Test
   @SuppressWarnings("unchecked")
   void fetchValueSetAppliesVersionCriteriaWhenVersionIsInUrl() {
     String valueSetUrlWithVersion = "http://hl7.org/fhir/ValueSet/test|1.0.0";
