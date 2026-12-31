@@ -1,9 +1,13 @@
 package gov.cms.madie.madiefhirservice.config;
 
+import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.context.support.IValidationSupport;
+import org.hl7.fhir.r4.model.StructureDefinition;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationContext;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -12,6 +16,32 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class HapiFhirConfigTest {
+
+  @Test
+  void usQualityCoreValidationSupportResolvesCmsPatientProfile() throws IOException {
+    // given
+    HapiFhirConfig hapiFhirConfig = new HapiFhirConfig();
+    ReflectionTestUtils.setField(
+        hapiFhirConfig, "terminologyServerBase", "https://vsac.example.invalid/fhir");
+    ReflectionTestUtils.setField(hapiFhirConfig, "vsacApiKey", "test-key");
+    ReflectionTestUtils.setField(
+        hapiFhirConfig, "savedExpansionServiceBaseUrl", "https://vses.example.invalid/fhir");
+    ReflectionTestUtils.setField(hapiFhirConfig, "savedExpansionServiceApiKey", "test-key");
+    ReflectionTestUtils.setField(hapiFhirConfig, "validationConfig", mock(ValidationConfig.class));
+    FhirContext fhirContext = hapiFhirConfig.usqualitycore05FhirContext();
+    String canonicalUrl = "http://ecqi.healthit.gov/fhir/qmd/StructureDefinition/cms-patient";
+
+    // when
+    IValidationSupport chain = hapiFhirConfig.usqualitycore05ValidationSupportChain(fhirContext);
+    var profile = chain.fetchStructureDefinition(canonicalUrl);
+
+    // then
+    assertThat(profile)
+        .isInstanceOfSatisfying(
+            StructureDefinition.class,
+            definition ->
+                assertThat(definition.getIdElement().getIdPart()).isEqualTo("cms-patient"));
+  }
 
   @Test
   void validationSupportChainMapShouldIncludePrimaryBeanNamesAndAliases() {

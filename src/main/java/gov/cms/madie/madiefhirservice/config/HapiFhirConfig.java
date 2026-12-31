@@ -172,6 +172,7 @@ public class HapiFhirConfig {
         new NpmPackageValidationSupport(usqualitycore05FhirContext);
     npmPackageSupport.loadPackageFromClasspath(
         "classpath:packages/fhir.onc.us-quality-core-0.5.0.tgz");
+    npmPackageSupport.loadPackageFromClasspath("classpath:packages/cms.fhir.qmd-0.8.0-cibuild.tgz");
     npmPackageSupport.loadPackageFromClasspath("classpath:packages/hl7.fhir.us.core-6.1.0.tgz");
     npmPackageSupport.loadPackageFromClasspath(
         "classpath:packages/hl7.fhir.uv.extensions.r4-5.2.0.tgz");
