@@ -4,7 +4,9 @@ import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.rest.api.MethodOutcome;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import gov.cms.madie.madiefhirservice.config.ElmTranslatorClientConfig;
 import gov.cms.madie.madiefhirservice.constants.UriConstants;
+import gov.cms.madie.madiefhirservice.cql.LibraryCqlVisitorFactory;
 import gov.cms.madie.madiefhirservice.dto.CqlLibraryDetails;
 import gov.cms.madie.madiefhirservice.exceptions.CqlLibraryNotFoundException;
 import gov.cms.madie.madiefhirservice.utils.BundleUtil;
@@ -26,7 +28,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.RestTemplate;
 
+import java.net.URI;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
@@ -157,6 +164,76 @@ public class MeasureBundleServiceTest implements ResourceFileUtil {
     assertThat(
         libraryEntryRequest.getUrl(), is(equalTo("Library/" + madieMeasure.getCqlLibraryName())));
     assertThat(libraryEntryRequest.getMethod(), is(equalTo(Bundle.HTTPVerb.POST)));
+  }
+
+  @Test
+  void createMeasureBundlePreservesExternalLibraryDependenciesInBothLocations() {
+    String translatorResponse =
+        """
+        {
+          "resourceType": "Library",
+          "status": "active",
+          "relatedArtifact": [
+            {"type": "depends-on", "display": "Library CQMConcepts", "resource": "Library/CQMConcepts|0.6.000"},
+            {"type": "depends-on", "display": "Library FHIRHelpers", "resource": "http://hl7.org/fhir/uv/cql/Library/FHIRHelpers|4.0.1"}
+          ]
+        }
+        """;
+    RestTemplate translatorRestTemplate = mock(RestTemplate.class);
+    ElmTranslatorClientConfig config = mock(ElmTranslatorClientConfig.class);
+    when(config.getCqlElmServiceBaseUrl()).thenReturn("http://translator");
+    when(config.getEffectiveDataRequirementsDataUri()).thenReturn("/effective-data-requirements");
+    when(config.getMadieUrl()).thenReturn("http://localhost:9000");
+    when(translatorRestTemplate.exchange(
+            any(URI.class), eq(HttpMethod.PUT), any(HttpEntity.class), eq(String.class)))
+        .thenReturn(ResponseEntity.ok(translatorResponse));
+    ElmTranslatorClient realClient =
+        new ElmTranslatorClient(config, translatorRestTemplate, FhirContext.forR5Cached());
+    LibraryTranslatorService realLibraryTranslator =
+        new LibraryTranslatorService(
+            new LibraryCqlVisitorFactory(),
+            realClient,
+            new ExternalLibraryResourceMapper(FhirContext.forR4Cached()));
+    MeasureBundleService bundleService =
+        new MeasureBundleService(
+            measureTranslatorService,
+            realLibraryTranslator,
+            libraryService,
+            realClient,
+            humanReadableService);
+    when(measureTranslatorService.createFhirMeasureForMadieMeasure(madieMeasure))
+        .thenReturn(measure);
+
+    Bundle bundle =
+        bundleService.createMeasureBundle(
+            madieMeasure,
+            mock(Principal.class),
+            BundleUtil.MEASURE_BUNDLE_TYPE_CALCULATION,
+            "token",
+            CqlCompilerException.ErrorSeverity.Info);
+    String serialized = FhirContext.forR4Cached().newJsonParser().encodeResourceToString(bundle);
+    Bundle parsed =
+        FhirContext.forR4Cached().newJsonParser().parseResource(Bundle.class, serialized);
+    org.hl7.fhir.r4.model.Measure measureEntry =
+        (org.hl7.fhir.r4.model.Measure) parsed.getEntry().get(0).getResource();
+    Library containedLibrary =
+        measureEntry.getContained().stream()
+            .filter(resource -> "effective-data-requirements".equals(resource.getIdPart()))
+            .map(Library.class::cast)
+            .findFirst()
+            .orElseThrow();
+    Library standaloneLibrary = (Library) parsed.getEntry().get(1).getResource();
+    List<String> expected =
+        List.of(
+            "http://localhost:9000/Library/CQMConcepts|0.6.000",
+            "http://hl7.org/fhir/uv/cql/Library/FHIRHelpers|4.0.1");
+
+    assertThat(
+        containedLibrary.getRelatedArtifact().stream().map(RelatedArtifact::getResource).toList(),
+        is(equalTo(expected)));
+    assertThat(
+        standaloneLibrary.getRelatedArtifact().stream().map(RelatedArtifact::getResource).toList(),
+        is(equalTo(expected)));
   }
 
   @Test

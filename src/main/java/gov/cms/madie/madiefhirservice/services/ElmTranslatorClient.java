@@ -16,11 +16,15 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
 @AllArgsConstructor
 public class ElmTranslatorClient {
+
+  // Match a URI scheme (e.g., http:, https:, or urn:) to preserve absolute canonical references.
+  private static final Pattern ABSOLUTE_URI_SCHEME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:");
 
   private ElmTranslatorClientConfig elmTranslatorClientConfig;
   private RestTemplate elmTranslatorRestTemplate;
@@ -59,7 +63,8 @@ public class ElmTranslatorClient {
           .getRelatedArtifact()
           .forEach(
               relatedArtifact -> {
-                if (relatedArtifact.getDisplay().startsWith("Library")) {
+                if (relatedArtifact.getDisplay().startsWith("Library")
+                    && !ABSOLUTE_URI_SCHEME.matcher(relatedArtifact.getResource()).find()) {
                   relatedArtifact.setResource(
                       elmTranslatorClientConfig.getMadieUrl()
                           + "/"

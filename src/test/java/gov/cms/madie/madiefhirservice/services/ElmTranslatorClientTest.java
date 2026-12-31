@@ -9,6 +9,8 @@ import org.hl7.fhir.r5.model.Library;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -18,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestTemplate;
 
 import java.net.URI;
+import java.util.List;
 
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.CoreMatchers.is;
@@ -88,5 +91,47 @@ public class ElmTranslatorClientTest {
     assertThat(
         output.getRelatedArtifact().get(0).getResource(),
         is(equalTo("http://test.url/Library/Status|1.6.000")));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void preservesAbsoluteLibraryCanonicals(boolean recursive) {
+    String effectiveDR =
+        """
+        {
+          "resourceType": "Library",
+          "status": "active",
+          "relatedArtifact": [
+            {"type": "depends-on", "display": "Library CQMConcepts", "resource": "Library/CQMConcepts|0.6.000"},
+            {"type": "depends-on", "display": "Library FHIRHelpers", "resource": "http://hl7.org/fhir/uv/cql/Library/FHIRHelpers|4.0.1"},
+            {"type": "depends-on", "display": "Library External", "resource": "https://example.org/fhir/Library/External|1.2.3"},
+            {"type": "depends-on", "display": "Library URN", "resource": "urn:example:library|1.0"},
+            {"type": "depends-on", "display": "ValueSet Example", "resource": "ValueSet/Example|1.0"}
+          ]
+        }
+        """;
+    when(restTemplate.exchange(
+            any(URI.class), eq(HttpMethod.PUT), any(HttpEntity.class), any(Class.class)))
+        .thenReturn(ResponseEntity.ok(effectiveDR));
+    when(fhirContext.newJsonParser()).thenReturn(FhirContext.forR5Cached().newJsonParser());
+    when(elmTranslatorClientConfig.getMadieUrl()).thenReturn("http://localhost:9000");
+
+    Library output =
+        elmTranslatorClient.getModuleDefinitionLibrary(
+            CqlLibraryDetails.builder().libraryName("Test").build(),
+            recursive,
+            "TEST_TOKEN",
+            CqlCompilerException.ErrorSeverity.Info);
+
+    assertThat(
+        output.getRelatedArtifact().stream().map(artifact -> artifact.getResource()).toList(),
+        is(
+            equalTo(
+                List.of(
+                    "http://localhost:9000/Library/CQMConcepts|0.6.000",
+                    "http://hl7.org/fhir/uv/cql/Library/FHIRHelpers|4.0.1",
+                    "https://example.org/fhir/Library/External|1.2.3",
+                    "urn:example:library|1.0",
+                    "ValueSet/Example|1.0"))));
   }
 }
